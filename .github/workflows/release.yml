@@ -62,4 +62,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/*.zip --title "Blueshot ${GITHUB_REF_NAME#v}" --generate-notes
+        # A release may already exist (built and uploaded from a Mac by ./release.sh); then just replace its zip.
+        run: |
+          gh release upload "$GITHUB_REF_NAME" dist/*.zip --clobber 2>/dev/null \
+            || gh release create "$GITHUB_REF_NAME" dist/*.zip --title "Blueshot ${GITHUB_REF_NAME#v}" --generate-notes
