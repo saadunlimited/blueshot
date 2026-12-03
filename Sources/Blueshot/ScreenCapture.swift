@@ -28,7 +28,7 @@ enum ScreenCapture {
         NSApp.activate()
         let alert = NSAlert()
         alert.messageText = "Blueshot needs Screen Recording access"
-        alert.informativeText = "Turn on Blueshot in System Settings → Privacy & Security → Screen & System Audio Recording. If macOS asks, choose “Quit & Reopen”, then press \(Shortcuts.shortcut(for: .capture).display) again.\n\nAlready switched on? That entry is for an older copy: select Blueshot, remove it with –, then press \(Shortcuts.shortcut(for: .capture).display) and approve again."
+        alert.informativeText = "Turn on Blueshot in System Settings → Privacy & Security → Screen & System Audio Recording. If macOS asks, choose “Quit & Reopen”, then press \(Shortcuts.display(for: .capture)) again.\n\nAlready switched on? That entry is for an older copy: select Blueshot, remove it with –, then press \(Shortcuts.display(for: .capture)) and approve again."
         alert.addButton(withTitle: "Open System Settings")
         alert.addButton(withTitle: "Cancel")
         if alert.runModal() == .alertFirstButtonReturn { openSettings() }
@@ -70,9 +70,10 @@ final class CaptureController {
     private var busy = false
 
     func captureRegion() {
+        Diagnostics.log("capture requested busy=\(busy) preflight=\(CGPreflightScreenCaptureAccess())")
         guard !busy else { return }
         busy = true
-        guard ScreenCapture.ensurePermission() else { busy = false; return }
+        guard ScreenCapture.ensurePermission() else { busy = false; Diagnostics.log("capture stopped: no permission"); return }
         let front = NSWorkspace.shared.frontmostApplication
         let previousApp = front?.processIdentifier == ProcessInfo.processInfo.processIdentifier ? nil : front
         Task { @MainActor in
@@ -92,6 +93,7 @@ final class CaptureController {
                 controller.show()
             } catch {
                 busy = false
+                Diagnostics.log("capture failed: \(error)")
                 NSApp.activate()
                 let alert = NSAlert(error: error)
                 alert.messageText = "Couldn't capture the screen"

@@ -24,9 +24,10 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     let slider = NSSlider(value: 1, minValue: Double(VirtualPointer.range.lowerBound),
                           maxValue: Double(VirtualPointer.range.upperBound), target: nil, action: nil)
     let valueLabel = NSTextField(labelWithString: "")
-    let recorders = Shortcuts.Action.allCases.map { ShortcutRecorder(action: $0) }
+    let recorders = Shortcuts.Action.globals.map { ShortcutRecorder(action: $0) }
     let shortcutWarning = NSTextField(wrappingLabelWithString: "")
     let keyboardSettingsButton = NSButton(title: "Open Keyboard Shortcuts…", target: nil, action: nil)
+    let allShortcutsButton = NSButton(title: "All Keyboard Shortcuts…", target: nil, action: nil)
     let historyToggle = NSButton(checkboxWithTitle: "Keep clipboard history", target: nil, action: nil)
     let pasteStatus = NSTextField(labelWithString: "")
     let accessibilityButton = NSButton(title: "Allow…", target: nil, action: nil)
@@ -70,9 +71,10 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         guard let content = window?.contentView else { return }
 
         // Shortcuts
-        let grid = NSGridView(views: Shortcuts.Action.allCases.enumerated().map { i, a in
+        let grid = NSGridView(views: Shortcuts.Action.globals.enumerated().map { i, a in
             let l = NSTextField(labelWithString: a.title)
             recorders[i].onChange = { [weak self] in self?.load() }
+            recorders[i].onMessage = { [weak self] m in self?.recorderMessage = m; self?.load() }
             return [l, recorders[i]]
         })
         grid.rowSpacing = 8
@@ -85,7 +87,9 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         keyboardSettingsButton.target = self
         keyboardSettingsButton.action = #selector(openKeyboardSettings(_:))
         keyboardSettingsButton.controlSize = .small
-        let shortcutsNote = note("Click a shortcut, then press the keys you want. ⌫ puts back the default.")
+        let shortcutsNote = note("Click a shortcut, then press the keys you want. ⌫ puts back the default. Every other key (tools, colours, editor commands, the history window) is in All Keyboard Shortcuts.")
+        allShortcutsButton.target = self
+        allShortcutsButton.action = #selector(openAllShortcuts(_:))
 
         // Clipboard history
         historyToggle.target = self
@@ -123,7 +127,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
 
         let rule1 = rule(), rule2 = rule()
         stack = NSStackView(views: [
-            heading("Shortcuts"), grid, shortcutWarning, keyboardSettingsButton, shortcutsNote,
+            heading("Shortcuts"), grid, shortcutWarning, keyboardSettingsButton, shortcutsNote, allShortcutsButton,
             rule1,
             heading("Clipboard history"), historyToggle, historyNote, pasteRow, clearButton,
             rule2,
@@ -132,7 +136,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 10
-        stack.setCustomSpacing(14, after: shortcutsNote)
+        stack.setCustomSpacing(14, after: allShortcutsButton)
         stack.setCustomSpacing(14, after: rule1)
         stack.setCustomSpacing(14, after: clearButton)
         stack.setCustomSpacing(14, after: rule2)
@@ -173,10 +177,10 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         updateLabel(v)
         for r in recorders { r.refresh() }
 
-        var problems: [String] = []
+        var problems: [String] = recorderMessage.map { [$0] } ?? []
         var systemConflict = false
-        for a in Shortcuts.Action.allCases {
-            let s = Shortcuts.shortcut(for: a)
+        for a in Shortcuts.Action.globals {
+            guard let s = Shortcuts.shortcut(for: a) else { continue }
             if let name = Shortcuts.systemConflict(for: s) {
                 systemConflict = true
                 problems.append("\(s.display) is also macOS's “\(name)” shortcut, and macOS gets it first. Turn that off in Keyboard Shortcuts → Screenshots, or pick another shortcut for \(a.title.lowercased()).")
@@ -217,6 +221,11 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     }
 
     @objc func openKeyboardSettings(_ sender: Any?) { Shortcuts.openKeyboardShortcutSettings() }
+
+    @objc func openAllShortcuts(_ sender: Any?) { KeyboardShortcutsWindowController.shared.show() }
+
+    /// Why the last recorded key was refused (shown with the other shortcut warnings).
+    private var recorderMessage: String?
 
     @objc func historyToggled(_ sender: NSButton) {
         ClipboardHistory.isEnabled = sender.state == .on

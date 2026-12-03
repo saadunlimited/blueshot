@@ -654,10 +654,13 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
     override func keyDown(with event: NSEvent) {
         let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
         let code = Int(event.keyCode)
+        // The user's shortcuts first (tools, colours, Copy & close, Delete, and any menu command given a plain key).
+        // Menu commands with ⌘/⌥/⌃ are left to the menu bar, which checks whether they're available right now.
+        if let s = Shortcut.any(event), let a = Shortcuts.action(for: s, in: .editor),
+           a.selector == nil || !s.hasCommandModifier, perform(a) { return }
         switch code {
         case kVK_Return, kVK_ANSI_KeypadEnter:
-            if tool == .crop, cropRect != nil { applyCrop() } else { delegate?.canvasRequestCopyAndClose() }
-            return
+            if tool == .crop, cropRect != nil { applyCrop(); return }
         case kVK_Escape:
             if draft != nil {
                 draft = nil
@@ -673,10 +676,7 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
                 selectedIDs = []       // …and then clears the selection.
             }
             return
-        case kVK_Delete, kVK_ForwardDelete:
-            deleteSelected()
-            return
-        case kVK_LeftArrow, kVK_RightArrow, kVK_UpArrow, kVK_DownArrow:
+        case kVK_LeftArrow, kVK_RightArrow, kVK_UpArrow, kVK_DownArrow where flags.subtracting(.shift).isEmpty:
             let sel = selectedAnnotations
             guard !sel.isEmpty else { break }
             let step: CGFloat = flags.contains(.shift) ? 10 : 1
@@ -692,16 +692,37 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
         default:
             break
         }
-        // 1–7: colour of the selection (or of the next shape) — 1 red, 2 orange, 3 yellow, 4 green, 5 blue, 6 black, 7 white.
-        if flags.isEmpty, let ch = event.charactersIgnoringModifiers, let n = Int(ch), (1...Palette.colors.count).contains(n) {
-            delegate?.canvasPickColor(index: n - 1)
-            return
-        }
-        if flags.isEmpty, let key = event.charactersIgnoringModifiers?.lowercased(), let t = Tool.forShortcut(key) {
-            setTool(t)
-            return
+        // Spare keys that still do the obvious thing unless you've given them to something else:
+        // ⌦ deletes, F (freehand) and I (counter) pick the pen and step tools as in Greenshot.
+        if flags.isEmpty, let s = Shortcut.any(event), Shortcuts.action(for: s, in: .editor) == nil {
+            switch code {
+            case kVK_ForwardDelete: deleteSelected(); return
+            case kVK_ANSI_F: setTool(.pen); return
+            case kVK_ANSI_I: setTool(.step); return
+            default: break
+            }
         }
         super.keyDown(with: event)
+    }
+
+    /// Runs a shortcut's action. False if it doesn't apply here (so the key goes on as usual).
+    @discardableResult
+    func perform(_ a: Shortcuts.Action) -> Bool {
+        if let t = a.tool { setTool(t); return true }
+        if let i = a.colourIndex { delegate?.canvasPickColor(index: i); return true }
+        switch a {
+        case .delete:
+            deleteSelected()
+            return true
+        case .copyAndClose:
+            if tool == .crop, cropRect != nil { applyCrop() } else { delegate?.canvasRequestCopyAndClose() }
+            return true
+        default:
+            guard let sel = a.selector else { return false }
+            // Walk this editor's own responder chain first (canvas → window → editor controller).
+            if tryToPerform(sel, with: self) { return true }
+            return NSApp.sendAction(sel, to: nil, from: self)
+        }
     }
 
     func deleteSelected() {

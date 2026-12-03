@@ -10,6 +10,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var historyHotKey: HotKey?
     private var captureMenuItem: NSMenuItem?
     private var historyMenuItem: NSMenuItem?
+    private var openMenuItem: NSMenuItem?
+    private var settingsMenuItem: NSMenuItem?
+    private var shortcutsMenuItem: NSMenuItem?
     private let capture = CaptureController()
     private var launchAtLoginItem: NSMenuItem?
 
@@ -26,7 +29,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         setUpStatusItem()
         registerHotKeys(announceFailures: true)
         NotificationCenter.default.addObserver(forName: Shortcuts.changed, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.registerHotKeys(announceFailures: false) }
+            MainActor.assumeIsolated {
+                self?.registerHotKeys(announceFailures: false)
+                MainMenu.install()
+            }
         }
         ClipboardHistory.shared.start()
         watchForUpdates()
@@ -83,15 +89,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         historyItem.target = self
         menu.addItem(historyItem)
         historyMenuItem = historyItem
-        updateShortcutMenuItems()
         menu.addItem(.separator())
         let openItem = NSMenuItem(title: "Open Image…", action: #selector(openImage(_:)), keyEquivalent: "")
         openItem.target = self
         menu.addItem(openItem)
+        openMenuItem = openItem
         menu.addItem(.separator())
-        let settings = NSMenuItem(title: "Settings…", action: #selector(openSettings(_:)), keyEquivalent: ",")
+        let settings = NSMenuItem(title: "Settings…", action: #selector(openSettings(_:)), keyEquivalent: "")
         settings.target = self
         menu.addItem(settings)
+        settingsMenuItem = settings
+        let keys = NSMenuItem(title: "Keyboard Shortcuts…", action: #selector(openKeyboardShortcuts(_:)), keyEquivalent: "")
+        keys.target = self
+        menu.addItem(keys)
+        shortcutsMenuItem = keys
         let login = NSMenuItem(title: "Launch at Login", action: #selector(toggleLaunchAtLogin(_:)), keyEquivalent: "")
         login.target = self
         menu.addItem(login)
@@ -106,6 +117,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let quit = NSMenuItem(title: "Quit Blueshot", action: #selector(quit(_:)), keyEquivalent: "")
         quit.target = self
         menu.addItem(quit)
+        updateShortcutMenuItems()
         item.menu = menu
         item.isVisible = true
         statusItem = item
@@ -119,8 +131,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func updateShortcutMenuItems() {
         for (item, action) in [(captureMenuItem, Shortcuts.Action.capture), (historyMenuItem, .history)] {
             let s = Shortcuts.shortcut(for: action)
-            item?.keyEquivalent = s.menuKey
-            item?.keyEquivalentModifierMask = s.menuModifiers
+            item?.keyEquivalent = s?.menuKey ?? ""
+            item?.keyEquivalentModifierMask = s?.menuModifiers ?? []
+        }
+        for (item, action) in [(openMenuItem, Shortcuts.Action.openImage), (settingsMenuItem, .settings),
+                               (shortcutsMenuItem, .keyboardShortcuts)] {
+            if let item { Shortcuts.apply(action, to: item) }
         }
     }
 
@@ -136,19 +152,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Self.unavailable = []
         if Shortcuts.suspended { return }
         let cap = Shortcuts.shortcut(for: .capture), hist = Shortcuts.shortcut(for: .history)
-        captureHotKey = HotKey(keyCode: cap.keyCode, modifiers: cap.modifiers, id: 1) { [weak self] in
-            MainActor.assumeIsolated { self?.capture.captureRegion() }
+        if let cap {
+            captureHotKey = HotKey(keyCode: cap.keyCode, modifiers: cap.modifiers, id: 1) { [weak self] in
+                MainActor.assumeIsolated {
+                    Diagnostics.log("capture hotkey pressed")
+                    self?.capture.captureRegion()
+                }
+            }
+            if captureHotKey == nil { Self.unavailable.insert(.capture) }
         }
-        if cap != hist {
+        if let hist, hist != cap {
             historyHotKey = HotKey(keyCode: hist.keyCode, modifiers: hist.modifiers, id: 2) {
                 MainActor.assumeIsolated { HistoryPanelController.shared.toggle() }
             }
+            if historyHotKey == nil { Self.unavailable.insert(.history) }
         }
-        if captureHotKey == nil { Self.unavailable.insert(.capture) }
-        if historyHotKey == nil { Self.unavailable.insert(.history) }
+        Diagnostics.log("hotkeys: capture \(cap?.display ?? "none") \(captureHotKey != nil ? "ok" : "FAILED"), history \(hist?.display ?? "none") \(historyHotKey != nil ? "ok" : "FAILED")")
         updateShortcutMenuItems()
         guard announceFailures, !Self.unavailable.isEmpty else { return }
-        let names = Self.unavailable.map { "\(Shortcuts.shortcut(for: $0).display) (\($0.title.lowercased()))" }.sorted()
+        let names = Self.unavailable.map { "\(Shortcuts.display(for: $0)) (\($0.title.lowercased()))" }.sorted()
         let alert = NSAlert()
         alert.messageText = "\(names.joined(separator: " and ")) \(names.count == 1 ? "is" : "are") already in use"
         alert.informativeText = "Another app has claimed it, so Blueshot can't use it. Pick a different shortcut in Blueshot Settings, or use the Blueshot menu bar icon."
@@ -259,6 +281,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc func openSettings(_ sender: Any?) { SettingsWindowController.shared.show() }
 
+    @objc func openKeyboardShortcuts(_ sender: Any?) { KeyboardShortcutsWindowController.shared.show() }
+
     /// Never leave the real cursor frozen if Blueshot quits mid-capture.
     func applicationWillTerminate(_ notification: Notification) { VirtualPointer.active?.end() }
 
@@ -266,7 +290,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func showAbout(_ sender: Any?) {
         NSApp.activate()
         NSApp.orderFrontStandardAboutPanel(options: [
-            .credits: NSAttributedString(string: "Press \(Shortcuts.shortcut(for: .capture).display) to capture a region. It's copied right away, and ↩ copies your markup and closes the editor. Press \(Shortcuts.shortcut(for: .history).display) for your clipboard history."),
+            .credits: NSAttributedString(string: "Press \(Shortcuts.display(for: .capture)) to capture a region. It's copied right away, and \(Shortcuts.display(for: .copyAndClose)) copies your markup and closes the editor. Press \(Shortcuts.display(for: .history)) for your clipboard history. Change any shortcut in Keyboard Shortcuts…"),
         ])
     }
 
@@ -282,65 +306,63 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 enum MainMenu {
     static func install() {
         let main = NSMenu()
-
-        let app = submenu(main, "Blueshot")
-        app.addItem(withTitle: "About Blueshot", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
-        app.addItem(.separator())
-        app.addItem(withTitle: "Settings…", action: #selector(AppDelegate.openSettings(_:)), keyEquivalent: ",")
-        app.addItem(.separator())
-        app.addItem(withTitle: "Hide Blueshot", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
-        app.addItem(.separator())
-        app.addItem(withTitle: "Close All Editors", action: #selector(AppDelegate.closeAllEditors(_:)), keyEquivalent: "q")
-        app.addItem(withTitle: "Quit Blueshot", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
-
-        let file = submenu(main, "File")
-        file.addItem(withTitle: "Capture Region", action: #selector(AppDelegate.captureRegion(_:)), keyEquivalent: "")
-        file.addItem(withTitle: "Open Image…", action: #selector(AppDelegate.openImage(_:)), keyEquivalent: "o")
-        file.addItem(.separator())
-        file.addItem(withTitle: "Copy & Close", action: #selector(EditorWindowController.copyAndClose(_:)), keyEquivalent: "\r")
-        file.addItem(withTitle: "Save…", action: #selector(EditorWindowController.saveImage(_:)), keyEquivalent: "s")
-        file.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
-
-        let edit = submenu(main, "Edit")
-        edit.addItem(withTitle: "Undo", action: #selector(CanvasView.undo(_:)), keyEquivalent: "z")
-        let redo = edit.addItem(withTitle: "Redo", action: #selector(CanvasView.redo(_:)), keyEquivalent: "z")
-        redo.keyEquivalentModifierMask = [.command, .shift]
-        edit.addItem(.separator())
-        edit.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
-        edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
-        edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
-        edit.addItem(withTitle: "Delete", action: #selector(NSText.delete(_:)), keyEquivalent: "")
-        edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
-
-        let format = submenu(main, "Format")
-        format.addItem(withTitle: "Bold", action: #selector(EditorWindowController.toggleTextBold(_:)), keyEquivalent: "b")
-        format.addItem(withTitle: "Italic", action: #selector(EditorWindowController.toggleTextItalic(_:)), keyEquivalent: "i")
-        format.addItem(withTitle: "Underline", action: #selector(EditorWindowController.toggleTextUnderline(_:)), keyEquivalent: "u")
-        format.addItem(.separator())
-        format.addItem(withTitle: "Bigger", action: #selector(EditorWindowController.increaseFontSize(_:)),
-                       keyEquivalent: String(UnicodeScalar(NSUpArrowFunctionKey)!))
-        format.addItem(withTitle: "Smaller", action: #selector(EditorWindowController.decreaseFontSize(_:)),
-                       keyEquivalent: String(UnicodeScalar(NSDownArrowFunctionKey)!))
-
-        let arrange = submenu(main, "Arrange")
-        for (title, action, key, mods) in [
-            ("Bring to Front", #selector(CanvasView.bringToFront(_:)), "]", NSEvent.ModifierFlags([.command, .option])),
-            ("Bring Forward", #selector(CanvasView.bringForward(_:)), "]", NSEvent.ModifierFlags([.command])),
-            ("Send Backward", #selector(CanvasView.sendBackward(_:)), "[", NSEvent.ModifierFlags([.command])),
-            ("Send to Back", #selector(CanvasView.sendToBack(_:)), "[", NSEvent.ModifierFlags([.command, .option])),
-        ] {
-            let item = arrange.addItem(withTitle: title, action: action, keyEquivalent: key)
-            item.keyEquivalentModifierMask = mods
+        typealias A = Shortcuts.Action
+        func add(_ menu: NSMenu, _ title: String, _ action: Selector, _ a: A? = nil) {
+            let item = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
+            if let a { Shortcuts.apply(a, to: item) }
         }
 
+        let app = submenu(main, "Blueshot")
+        add(app, "About Blueshot", #selector(NSApplication.orderFrontStandardAboutPanel(_:)))
+        app.addItem(.separator())
+        add(app, "Settings…", #selector(AppDelegate.openSettings(_:)), .settings)
+        add(app, "Keyboard Shortcuts…", #selector(AppDelegate.openKeyboardShortcuts(_:)), .keyboardShortcuts)
+        app.addItem(.separator())
+        add(app, "Hide Blueshot", #selector(NSApplication.hide(_:)), .hide)
+        app.addItem(.separator())
+        add(app, "Close All Editors", #selector(AppDelegate.closeAllEditors(_:)), .closeAllEditors)
+        add(app, "Quit Blueshot", #selector(NSApplication.terminate(_:)))
+
+        let file = submenu(main, "File")
+        add(file, "Capture Region", #selector(AppDelegate.captureRegion(_:)))
+        add(file, "Open Image…", #selector(AppDelegate.openImage(_:)), .openImage)
+        file.addItem(.separator())
+        add(file, "Copy & Close", #selector(EditorWindowController.copyAndClose(_:)), .copyAndClose)
+        add(file, "Save…", #selector(EditorWindowController.saveImage(_:)), .save)
+        add(file, "Close", #selector(NSWindow.performClose(_:)), .close)
+
+        let edit = submenu(main, "Edit")
+        add(edit, "Undo", #selector(CanvasView.undo(_:)), .undo)
+        add(edit, "Redo", #selector(CanvasView.redo(_:)), .redo)
+        edit.addItem(.separator())
+        add(edit, "Cut", #selector(NSText.cut(_:)), .cut)
+        add(edit, "Copy", #selector(NSText.copy(_:)), .copy)
+        add(edit, "Paste", #selector(NSText.paste(_:)), .paste)
+        add(edit, "Delete", #selector(NSText.delete(_:)), .delete)
+        add(edit, "Select All", #selector(NSText.selectAll(_:)), .selectAll)
+
+        let format = submenu(main, "Format")
+        add(format, "Bold", #selector(EditorWindowController.toggleTextBold(_:)), .bold)
+        add(format, "Italic", #selector(EditorWindowController.toggleTextItalic(_:)), .italic)
+        add(format, "Underline", #selector(EditorWindowController.toggleTextUnderline(_:)), .underline)
+        format.addItem(.separator())
+        add(format, "Bigger", #selector(EditorWindowController.increaseFontSize(_:)), .bigger)
+        add(format, "Smaller", #selector(EditorWindowController.decreaseFontSize(_:)), .smaller)
+
+        let arrange = submenu(main, "Arrange")
+        add(arrange, "Bring to Front", #selector(CanvasView.bringToFront(_:)), .bringToFront)
+        add(arrange, "Bring Forward", #selector(CanvasView.bringForward(_:)), .bringForward)
+        add(arrange, "Send Backward", #selector(CanvasView.sendBackward(_:)), .sendBackward)
+        add(arrange, "Send to Back", #selector(CanvasView.sendToBack(_:)), .sendToBack)
+
         let view = submenu(main, "View")
-        view.addItem(withTitle: "Zoom In", action: #selector(EditorWindowController.zoomIn(_:)), keyEquivalent: "=")
-        view.addItem(withTitle: "Zoom Out", action: #selector(EditorWindowController.zoomOut(_:)), keyEquivalent: "-")
-        view.addItem(withTitle: "Actual Size", action: #selector(EditorWindowController.zoomActualSize(_:)), keyEquivalent: "0")
-        view.addItem(withTitle: "Zoom to Fit", action: #selector(EditorWindowController.zoomToFit(_:)), keyEquivalent: "9")
+        add(view, "Zoom In", #selector(EditorWindowController.zoomIn(_:)), .zoomIn)
+        add(view, "Zoom Out", #selector(EditorWindowController.zoomOut(_:)), .zoomOut)
+        add(view, "Actual Size", #selector(EditorWindowController.zoomActualSize(_:)), .actualSize)
+        add(view, "Zoom to Fit", #selector(EditorWindowController.zoomToFit(_:)), .zoomToFit)
 
         let window = submenu(main, "Window")
-        window.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+        add(window, "Minimize", #selector(NSWindow.performMiniaturize(_:)), .minimize)
         NSApp.windowsMenu = window
 
         NSApp.mainMenu = main

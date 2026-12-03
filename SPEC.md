@@ -86,3 +86,11 @@ A Greenshot-style capture-and-annotate tool for macOS, built for a copy/paste wo
   width buttons set its thickness (2/3/5/8 pt). The frame is drawn outside the picture so it covers nothing; picking a thickness
   while there's no frame turns one on in black. Pictures remember their own last border (separate from text boxes); new pastes use it.
   Default: no border. Internally pictures use a hidden `Tool.picture` (not in the sidebar) so the toolbar enables Border + width only.
+
+## Custom keyboard shortcuts (2026-12-03)
+- Every action has an entry in `Shortcuts.Action` with a default, a group and a zone: *everywhere* (global hotkeys),
+  *editor* (editor + app menu) or *history* (the history window). Two actions may share keys only if their zones never
+  overlap; *everywhere* overlaps both. Overrides live in UserDefaults as `shortcut.<action>`; "none" is stored explicitly.
+- Plain-key shortcuts are never menu key equivalents (they'd fire while typing in a text box); the canvas handles them.
+  Copy & close keeps ⌘ + its key in the menu so it works mid-typing. ⌘/⌥/⌃ menu commands are left to the menu bar.
+- Reserved: Esc everywhere; arrows and ⇧ arrows in the editor; arrows, page keys, ⌘C, ⌘W and ⌘1–9 in the history window.

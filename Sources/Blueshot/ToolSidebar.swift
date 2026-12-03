@@ -84,7 +84,7 @@ final class ToolButton: NSView {
         widthAnchor.constraint(equalToConstant: 36).isActive = true
         heightAnchor.constraint(equalToConstant: 32).isActive = true
         setAccessibilityRole(.button)
-        setAccessibilityLabel("\(tool.title), shortcut \(tool.shortcut.uppercased())")
+        setAccessibilityLabel("\(tool.title)")
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -157,8 +157,10 @@ final class HoverCallout: NSView {
         let text = NSMutableAttributedString(string: button.tool.title, attributes: [
             .font: NSFont.systemFont(ofSize: 12, weight: .medium), .foregroundColor: NSColor.white,
         ])
-        text.append(NSAttributedString(string: "   "))
-        text.append(NSAttributedString(string: " \(button.tool.shortcut.uppercased()) ", attributes: [
+        let key = Shortcuts.Action.tools[Tool.allCases.firstIndex(of: button.tool) ?? 0]
+        let keyText = Shortcuts.display(for: key)
+        if !keyText.isEmpty { text.append(NSAttributedString(string: "   ")) }
+        text.append(NSAttributedString(string: keyText.isEmpty ? "" : " \(keyText) ", attributes: [
             .font: NSFont.monospacedSystemFont(ofSize: 11, weight: .semibold),
             .foregroundColor: NSColor.white,
             .backgroundColor: NSColor(white: 1, alpha: 0.22),

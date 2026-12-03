@@ -56,7 +56,11 @@ Like Windows' ⊞V or Raycast's clipboard history. Blueshot remembers what you c
 - Pasting straight into apps needs **Accessibility** permission (Settings → Paste into apps → Allow…). Without it, ↩ copies and you press ⌘V.
 - Passwords from password managers (anything marked concealed/transient) are never saved. History is stored in
   `~/Library/Application Support/Blueshot/ClipboardHistory`. Settings can turn it off or clear it.
-- Both shortcuts (capture and history) can be changed in Settings: click the shortcut, press new keys, ⌫ resets.
+- **Every shortcut is yours to change**: menu bar icon → **Keyboard Shortcuts…** (⌥⌘K). It lists every action:
+  capture and history (work anywhere), the tools, colours, editor commands, text formatting, arrange, zoom and the
+  clipboard history window. Click a shortcut and press new keys; ↺ puts back one default, ✕ removes it,
+  **Restore All Defaults** undoes everything. Editor keys can be single letters; keys already in use are refused with
+  a note saying where. Esc and the arrow keys stay reserved (cancel / nudge).
 
 ## Build from source
 Needs the Xcode Command Line Tools (`xcode-select --install`); full Xcode isn't required.

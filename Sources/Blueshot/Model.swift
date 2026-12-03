@@ -23,6 +23,7 @@ enum Tool: Int, CaseIterable {
         }
     }
 
+    /// Default key (the user can change it in Keyboard Shortcuts).
     var shortcut: String {
         switch self {
         case .select: "v"
@@ -52,14 +53,6 @@ enum Tool: Int, CaseIterable {
         case .step: "1.circle"
         case .crop: "crop"
         case .picture: "photo"
-        }
-    }
-
-    static func forShortcut(_ key: String) -> Tool? {
-        switch key {
-        case "f": return .pen        // Greenshot's freehand key
-        case "i": return .step       // Greenshot's counter key
-        default: return allCases.first { $0 != .picture && $0.shortcut == key }
         }
     }
 

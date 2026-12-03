@@ -52,11 +52,123 @@ enum SelfTest {
         nothingOnScreen("shortcutTests")
         renameMigrationTests()
         iconTests(dir)
+        customShortcutTests(dir)
+        nothingOnScreen("customShortcutTests")
 
         check(NSWorkspace.shared.frontmostApplication?.processIdentifier == frontBefore,
               "the self-test never takes focus from the app you're using")
         print(failures == 0 ? "ALL PASSED" : "\(failures) FAILED")
         exit(failures == 0 ? 0 : 1)
+    }
+
+    /// Keyboard Shortcuts…: every action's key can be changed, cleared and restored, and the editor follows.
+    static func customShortcutTests(_ dir: URL) {
+        typealias A = Shortcuts.Action
+        Shortcuts.resetAll()
+        defer { Shortcuts.resetAll() }
+        let defaults = A.tools.map(Shortcuts.display(for:)).joined()
+        check(defaults == "VREALTPHNC" && A.colours.map(Shortcuts.display(for:)).joined() == "1234567"
+              && Shortcuts.display(for: .delete) == "⌫" && Shortcuts.display(for: .copyAndClose) == "↩",
+              "default keys: tools V R E A L T P H N C, colours 1–7, ⌫ delete, ↩ copy & close (\(defaults))")
+        let clashes = A.allCases.flatMap { a in A.allCases.compactMap { b -> String? in
+            guard a.rawValue < b.rawValue, Shortcuts.overlaps(a.zone, b.zone), let s = a.defaultShortcut, s == b.defaultShortcut else { return nil }
+            return "\(a)/\(b)"
+        } }
+        check(clashes.isEmpty, "no two default shortcuts clash (\(clashes))")
+        check(A.allCases.allSatisfy { a in a.defaultShortcut.map { Shortcuts.problem(with: $0, for: a) == nil } ?? true },
+              "every default passes the rules it enforces")
+
+        // Rules.
+        let g = Shortcut(kVK_ANSI_G)
+        check(Shortcuts.problem(with: g, for: .capture) != nil && Shortcuts.problem(with: g, for: .toolRectangle) == nil,
+              "a plain letter can be an editor key but not a shortcut that works anywhere")
+        check(Shortcuts.problem(with: .historyDefault, for: .toolRectangle)?.contains("Clipboard history") == true,
+              "an editor key can't take a shortcut that works anywhere")
+        check(Shortcuts.problem(with: Shortcut(kVK_Escape), for: .toolText) != nil
+              && Shortcuts.problem(with: Shortcut(kVK_LeftArrow, shiftKey), for: .zoomIn) != nil
+              && Shortcuts.problem(with: Shortcut(kVK_LeftArrow, cmdKey), for: .zoomIn) == nil,
+              "Esc and the nudge arrows are reserved; ⌘← is allowed")
+        check(Shortcuts.problem(with: Shortcut(kVK_Return), for: .historyPin)?.contains("Paste into your app") == true
+              && Shortcuts.problem(with: Shortcut(kVK_Return), for: .toolRectangle)?.contains("Copy & close") == true
+              && Shortcuts.problem(with: Shortcut(kVK_ANSI_3, cmdKey), for: .historyPin) != nil,
+              "↩ is taken separately in the editor and the history window; ⌘1–9 stay reserved there")
+
+        // The window, driven like a person would.
+        let w = KeyboardShortcutsWindowController.shared
+        w.window?.contentView?.layoutSubtreeIfNeeded()
+        check(w.recorders.count == A.allCases.count && w.recorders[.toolRectangle]?.title == "R",
+              "Keyboard Shortcuts lists every action (\(w.recorders.count))")
+        let rect = w.recorders[.toolRectangle]!
+        rect.start()
+        rect.handle(keyEvent(kVK_ANSI_E, chars: "e"))
+        check(rect.isRecording && Shortcuts.display(for: .toolRectangle) == "R" && w.message.stringValue.contains("Ellipse"),
+              "a key that's already used is refused, with a note saying where (\(w.message.stringValue))")
+        rect.handle(keyEvent(kVK_ANSI_G, chars: "g"))
+        check(!rect.isRecording && rect.title == "G" && Shortcuts.display(for: .toolRectangle) == "G" && w.message.stringValue.isEmpty
+              && w.resetButtons[.toolRectangle]?.isEnabled == true, "pressing a free key saves it (Rectangle → G)")
+
+        let ed = EditorWindowController(doc: EditorDocument(image: testImage(width: 800, height: 500), scale: 1))
+        let c = ed.canvas
+        ed.window?.contentView?.layoutSubtreeIfNeeded()
+        c.setTool(.select)
+        key(c, "g", code: kVK_ANSI_G)
+        check(c.tool == .rectangle, "the editor follows: G picks the rectangle")
+        c.setTool(.select)
+        key(c, "r", code: kVK_ANSI_R)
+        check(c.tool == .select, "…and R no longer does")
+
+        w.clearButtons[.toolEllipse]?.performClick(nil)
+        check(Shortcuts.shortcut(for: .toolEllipse) == nil && w.recorders[.toolEllipse]?.title == "None", "✕ leaves an action without a shortcut")
+        key(c, "e", code: kVK_ANSI_E)
+        check(c.tool == .select, "a cleared key does nothing")
+        // The freed E can now go to something else, and plain keys can run menu commands too.
+        let st = Style(color: Palette.red, lineWidth: 3, fontSize: 20)
+        let shape = Annotation(shape: .rectangle(CGRect(x: 50, y: 50, width: 80, height: 60)), style: st)
+        ed.doc.annotations = [shape]
+        c.setTool(.select)
+        click(c, CGPoint(x: 50, y: 80))
+        check(c.selectedIDs == [shape.id], "(setup) the shape is selected")
+        Shortcuts.set(Shortcut(kVK_ANSI_E), for: .delete)
+        key(c, "e", code: kVK_ANSI_E)
+        check(ed.doc.annotations.isEmpty, "Delete moved to E: pressing E deletes the selection")
+        Shortcuts.set(Shortcut(kVK_ANSI_U), for: .undo)
+        key(c, "u", code: kVK_ANSI_U)
+        check(ed.doc.annotations.count == 1, "Undo moved to plain U: pressing U undoes")
+
+        // Menus pick up the change; plain keys stay out of the menu bar so typing in a text box is never hijacked.
+        Shortcuts.set(Shortcut(kVK_ANSI_E, cmdKey | shiftKey), for: .save)
+        MainMenu.install()
+        func item(_ title: String) -> NSMenuItem? {
+            NSApp.mainMenu?.items.lazy.compactMap { $0.submenu?.items.first { $0.title == title } }.first
+        }
+        check(item("Save…")?.keyEquivalent == "e" && item("Save…")?.keyEquivalentModifierMask == [.command, .shift],
+              "the menu bar shows the new ⌘⇧E for Save")
+        check(item("Undo")?.keyEquivalent == "" && item("Delete")?.keyEquivalent == "",
+              "plain-key commands aren't menu key equivalents (text boxes keep their letters)")
+        check(item("Copy & Close")?.keyEquivalent == "\r" && item("Copy & Close")?.keyEquivalentModifierMask == [.command],
+              "Copy & close keeps ⌘↩ in the menu, so it works while typing")
+        check(item("Keyboard Shortcuts…")?.keyEquivalent == "k" && item("Keyboard Shortcuts…")?.keyEquivalentModifierMask == [.command, .option],
+              "the app menu has Keyboard Shortcuts… (⌥⌘K)")
+        check(Shortcut(kVK_UpArrow, cmdKey).menuKey == String(UnicodeScalar(UInt16(NSUpArrowFunctionKey))!)
+              && Shortcut(kVK_F5).menuKey == String(UnicodeScalar(UInt16(NSF5FunctionKey))!),
+              "arrow and F-keys become proper menu key equivalents")
+
+        // Reset one / everything.
+        w.resetButtons[.toolRectangle]?.performClick(nil)
+        check(Shortcuts.display(for: .toolRectangle) == "R" && Shortcuts.isDefault(.toolRectangle), "↺ puts back one default")
+        w.restoreAllButton.performClick(nil)
+        check(A.allCases.allSatisfy(Shortcuts.isDefault) && w.recorders[.toolEllipse]?.title == "E" && !w.restoreAllButton.isEnabled,
+              "Restore All Defaults puts every key back")
+        MainMenu.install()
+        check(item("Save…")?.keyEquivalent == "s", "menus go back to the defaults too")
+
+        w.window?.appearance = NSAppearance(named: .aqua)
+        defer { w.window?.appearance = nil }
+        if let v = w.window?.contentView, let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) {
+            v.cacheDisplay(in: v.bounds, to: rep)
+            try? rep.representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent("keyboard-shortcuts.png"))
+        }
+        ed.window?.close()
     }
 
     /// Settings and clipboard history carry over from the app's old name (Snapmark) exactly once.
@@ -1572,20 +1684,20 @@ enum SelfTest {
         rec.start()
         check(rec.title == "Type shortcut…" && Shortcuts.suspended, "recording shows a prompt and pauses the global shortcuts")
         rec.handle(keyEvent(kVK_ANSI_V, [.command, .option], chars: "v"))
-        check(Shortcuts.shortcut(for: .history).display == "⌥⌘V" && rec.title == "⌥⌘V" && !Shortcuts.suspended,
+        check(Shortcuts.display(for: .history) == "⌥⌘V" && rec.title == "⌥⌘V" && !Shortcuts.suspended,
               "pressing new keys saves the shortcut")
         rec.start()
         rec.handle(keyEvent(kVK_ANSI_3, [.command, .shift], chars: "#"))
-        check(Shortcuts.shortcut(for: .history).display == "⌥⌘V" && rec.isRecording, "a shortcut already used for capture is refused")
+        check(Shortcuts.display(for: .history) == "⌥⌘V" && rec.isRecording, "a shortcut already used for capture is refused")
         rec.handle(keyEvent(kVK_Delete))
         check(Shortcuts.shortcut(for: .history) == .historyDefault && !rec.isRecording, "⌫ puts back the default")
         settings.load()
         let asText: [String: Any] = ["28": ["enabled": "1", "value": ["parameters": ["54", "22", "1179648"], "type": "standard"]]]
         check(Shortcuts.systemConflict(for: .captureDefault, symbolicHotKeys: asText) == nil,
               "shortcut prefs stored as text are read too")
-        let expectWarning = Shortcuts.Action.allCases.contains { Shortcuts.systemConflict(for: Shortcuts.shortcut(for: $0)) != nil }
+        let expectWarning = Shortcuts.Action.globals.contains { Shortcuts.shortcut(for: $0).flatMap(Shortcuts.systemConflict(for:)) != nil }
         check(settings.shortcutWarning.isHidden == !expectWarning && settings.keyboardSettingsButton.isHidden == !expectWarning,
-              "settings warn when macOS's own screenshot shortcut would win (\(expectWarning ? "on" : "off") here: \(Shortcuts.Action.allCases.map { "\(Shortcuts.shortcut(for: $0).display)=\(Shortcuts.systemConflict(for: Shortcuts.shortcut(for: $0)) ?? "free")" }))")
+              "settings warn when macOS's own screenshot shortcut would win (\(expectWarning ? "on" : "off") here: \(Shortcuts.Action.globals.map { "\(Shortcuts.display(for: $0))=\(Shortcuts.shortcut(for: $0).flatMap(Shortcuts.systemConflict(for:)) ?? "free")" }))")
         settings.window?.appearance = NSAppearance(named: .aqua)   // the offscreen cache is white
         defer { settings.window?.appearance = nil }
         if let v = settings.window?.contentView, let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) {

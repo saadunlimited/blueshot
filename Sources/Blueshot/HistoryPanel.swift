@@ -331,26 +331,32 @@ final class HistoryPanelController: NSObject, NSTableViewDataSource, NSTableView
     func handleKey(_ e: NSEvent) -> Bool {
         let f = e.modifierFlags.intersection([.command, .option, .control, .shift])
         let cmd = f.contains(.command)
+        if let s = Shortcut.any(e), let a = Shortcuts.action(for: s, in: .history) {
+            switch a {
+            case .historyPaste, .historyPastePlain, .historyCopy:
+                if let item = selectedItem { use(item, plainText: a == .historyPastePlain, copyOnly: a == .historyCopy) }
+            case .historyPin:
+                if let item = selectedItem { history.togglePin(item.id) }
+            case .historyDelete:
+                if let item = selectedItem { history.delete(item.id) }
+            case .historyFilter:
+                kindPopup.selectItem(at: (kindPopup.indexOfSelectedItem + 1) % kindPopup.numberOfItems)
+                kindChanged(nil)
+            default:
+                break
+            }
+            return true
+        }
         switch Int(e.keyCode) {
         case kVK_DownArrow: select(cmd ? rows.count - 1 : table.selectedRow + 1); return true
         case kVK_UpArrow: select(cmd ? 0 : table.selectedRow - 1); return true
         case kVK_PageDown: select(table.selectedRow + 8); return true
         case kVK_PageUp: select(table.selectedRow - 8); return true
-        case kVK_Return, kVK_ANSI_KeypadEnter:
+        case kVK_ANSI_KeypadEnter:
             if let item = selectedItem { use(item, plainText: f.contains(.shift), copyOnly: cmd) }
             return true
         case kVK_Escape:
             if !query.isEmpty { searchField.stringValue = ""; reload(keepSelection: false) } else { close() }
-            return true
-        case kVK_ANSI_P where cmd:
-            if let item = selectedItem { history.togglePin(item.id) }
-            return true
-        case kVK_Delete where cmd, kVK_ForwardDelete where cmd:
-            if let item = selectedItem { history.delete(item.id) }
-            return true
-        case kVK_ANSI_T where cmd:
-            kindPopup.selectItem(at: (kindPopup.indexOfSelectedItem + 1) % kindPopup.numberOfItems)
-            kindChanged(nil)
             return true
         case kVK_ANSI_C where cmd && f == .command:
             // ⌘C copies the item unless you've selected text in the search box.
