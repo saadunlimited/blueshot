@@ -1,0 +1,7 @@
+.build/
+build/
+dist/
+.swiftpm/
+.DS_Store
+# This Mac's own shortcut backups; not part of the app
+backups/
