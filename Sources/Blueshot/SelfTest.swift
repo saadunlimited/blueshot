@@ -583,6 +583,22 @@ enum SelfTest {
         let grown = c.editingBounds ?? .zero
         check(abs(grown.width - drawnW) < 0.5 && grown.height > 70 + 20,
               "once full, the box grows downward, not sideways (\(drawnW) wide → \(grown.size))")
+        // ⇧↩ then a letter: the empty new line is already its final height, so typing on it doesn't shrink the box,
+        // and the box is exactly as tall as the text view lays the text out (no spare line under the caret).
+        if let tv = c.textView, let lm = tv.layoutManager, let tc = tv.textContainer {
+            func laidOut() -> CGFloat { lm.ensureLayout(for: tc); return lm.usedRect(for: tc).height }
+            tv.insertNewlineIgnoringFieldEditor(nil)
+            let blankLine = c.editingBounds ?? .zero
+            let blankLaid = laidOut()
+            tv.insertText("M", replacementRange: NSRange(location: NSNotFound, length: 0))
+            let typedLine = c.editingBounds ?? .zero
+            check(blankLine.height > grown.height + 10 && abs(typedLine.height - blankLine.height) < 0.5,
+                  "an empty new line makes the box one line taller, and typing on it keeps that height (\(grown.height) → \(blankLine.height) → \(typedLine.height))")
+            check(abs(blankLine.height - ceil(blankLaid)) < 1.5,
+                  "the box fits the text view's own layout with the caret on an empty last line (\(blankLine.height) vs \(blankLaid))")
+            tv.deleteBackward(nil); tv.deleteBackward(nil)
+            check(abs((c.editingBounds ?? .zero).height - grown.height) < 0.5, "deleting the new line shrinks the box back")
+        }
         _ = c.textView(c.textView!, doCommandBy: #selector(NSResponder.insertNewline(_:)))
         guard let gID = c.selectedID, let g0 = doc.annotation(id: gID).map(Renderer.bounds) else { check(false, "grown box committed"); return }
         check(abs(g0.width - grown.width) < 1.5 && abs(g0.height - grown.height) < 1, "committed box matches what you saw while typing")
@@ -1417,6 +1433,20 @@ enum SelfTest {
         st.bold = false; st.italic = false; st.underline = false
         check(!Renderer.font(st).fontDescriptor.symbolicTraits.contains(.bold) && Renderer.textAttributes(st)[.underlineStyle] == nil,
               "turning formatting off removes it")
+
+        // An empty last line (after ⇧↩) is exactly one line: the box doesn't grow an extra line, then
+        // shrink when you type on it.
+        for (w, name) in [(nil, "unwrapped"), (CGFloat(60), "wrapped")] as [(CGFloat?, String)] {
+            let one = Renderer.measuredText("aaaa aaaa aaaa", st, width: w).height
+            let blank = Renderer.measuredText("aaaa aaaa aaaa\n", st, width: w).height
+            let typed = Renderer.measuredText("aaaa aaaa aaaa\nM", st, width: w).height
+            let twoBlank = Renderer.measuredText("aaaa aaaa aaaa\n\n", st, width: w).height
+            let twoTyped = Renderer.measuredText("aaaa aaaa aaaa\n\nM", st, width: w).height
+            check(blank > one && blank == typed && twoBlank == twoTyped && twoBlank > blank,
+                  "\(name): an empty last line is as tall as a typed one (\(one) / \(blank) / \(typed) / \(twoBlank) / \(twoTyped))")
+            check(Renderer.measuredText("aaaa aaaa aaaa\n", st, width: w).width == Renderer.measuredText("aaaa aaaa aaaa", st, width: w).width,
+                  "\(name): the empty last line adds no width")
+        }
 
         // Vertical alignment inside a box made taller than its text.
         let boxSize = CGSize(width: 300, height: 160)

@@ -93,11 +93,12 @@ enum Renderer {
 
     /// Height of the text itself when wrapped at `width` (nil = no wrapping).
     static func measuredText(_ str: String, _ s: Style, width: CGFloat?) -> CGSize {
-        let attr = NSAttributedString(string: str.isEmpty ? " " : str, attributes: textAttributes(s))
+        // A trailing newline leaves an empty last line (where the caret sits). Some macOS versions count it in the
+        // bounding rect and some don't, so put an invisible zero-width character on it: always exactly one line.
+        let measuredString = str.isEmpty ? " " : str.hasSuffix("\n") ? str + "\u{200B}" : str
+        let attr = NSAttributedString(string: measuredString, attributes: textAttributes(s))
         let limit = CGSize(width: width ?? .greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
-        var measured = attr.boundingRect(with: limit, options: textOptions).size
-        // A trailing newline adds an empty last line the bounding rect leaves out.
-        if str.hasSuffix("\n") { let f = font(s); measured.height += f.ascender - f.descender + f.leading }
+        let measured = attr.boundingRect(with: limit, options: textOptions).size
         return CGSize(width: ceil(measured.width), height: ceil(measured.height))
     }
 
