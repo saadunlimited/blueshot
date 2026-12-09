@@ -78,15 +78,15 @@ macOS asks again after each rebuild. To avoid that, create a self-signed code-si
 
 ## Making a release
 
-    ./release.sh 1.1       # → dist/Blueshot-1.1.zip, one app for Apple Silicon + Intel
+    ./release.sh 1.2       # → dist/Blueshot-1.1.zip, one app for Apple Silicon + Intel
 
 Without signing, people who download it have to click **Open Anyway** once (see Install). To make it open normally on
 any Mac, sign and notarize it with an Apple Developer ID (Apple Developer Program, $99/year):
 
     xcrun notarytool store-credentials blueshot-notary --apple-id you@example.com --team-id TEAMID   # once
-    DEVELOPER_ID="Developer ID Application: Your Name (TEAMID)" NOTARY_PROFILE=blueshot-notary ./release.sh 1.1
+    DEVELOPER_ID="Developer ID Application: Your Name (TEAMID)" NOTARY_PROFILE=blueshot-notary ./release.sh 1.2
 
-Or let GitHub do it: pushing a tag (`git tag v1.1 && git push --tags`) runs `.github/workflows/release.yml`, which builds
+Or let GitHub do it: pushing a tag (`git tag v1.2 && git push --tags`) runs `.github/workflows/release.yml`, which builds
 the zip and publishes a GitHub Release. Add these repository secrets to have it signed and notarized there:
 `DEVELOPER_ID`, `DEVELOPER_ID_CERT_P12` (base64 of the exported .p12), `DEVELOPER_ID_CERT_PASSWORD`, `APPLE_ID`,
 `APPLE_TEAM_ID`, `APPLE_APP_PASSWORD` (an app-specific password from account.apple.com).
