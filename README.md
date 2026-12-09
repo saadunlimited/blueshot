@@ -28,6 +28,8 @@ Blueshot is an independent project and isn't affiliated with Greenshot.
 - Mark it up, then **↩ copies the marked-up image and closes**. ⌘C copies and keeps the editor open. ⌘S saves.
 - Tools (click or press the key): **V** select · **R** rectangle · **E** ellipse · **A** arrow · **L** line · **T** text ·
   **P** pen · **H** highlighter · **N** numbered step · **C** crop
+- **Arrowheads**: with the arrow tool (or an arrow selected), the toolbar's **→ / ← / ↔** buttons put the head at the
+  end, at the start, or at both ends. New arrows use whatever you picked last.
 - ⇧ constrains (square/circle, 45° lines, straight highlighter). ⌫ deletes the selection. Arrow keys nudge it (⇧ = 10pt).
 - **Select several**: with the select tool (V), drag on empty space to draw a selection rectangle; everything fully inside
   is selected. ⇧-click adds/removes one; ⇧-drag adds more; ⌘A selects all. Drag any of them to move them all;

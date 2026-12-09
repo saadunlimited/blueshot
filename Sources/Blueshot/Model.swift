@@ -61,12 +61,14 @@ enum Tool: Int, CaseIterable {
     var usesFill: Bool { [.rectangle, .ellipse, .text].contains(self) }
     var usesBorder: Bool { self == .text || self == .picture }
     var usesFont: Bool { self == .text }
+    var usesArrowHeads: Bool { self == .arrow }
 
     var hint: String {
         switch self {
         case .select: "Click to select · drag to move · ⌫ delete · double-click text to edit · ⌘V pastes a picture"
         case .rectangle, .ellipse: "Drag to draw · ⇧ for square / circle"
-        case .arrow, .line: "Drag to draw · ⇧ snaps to 45°"
+        case .arrow: "Drag to draw · ⇧ snaps to 45° · the toolbar picks a head at the end, the start or both"
+        case .line: "Drag to draw · ⇧ snaps to 45°"
         case .text: "Click to add a text box · drag a box to move it · click it to edit · side handles set wrap width · ↩ finish"
         case .pen: "Drag to draw"
         case .highlighter: "Drag to highlight · ⇧ for a straight line"
@@ -94,6 +96,13 @@ struct TextBox: Equatable {
 }
 
 enum TextHAlign: Int, CaseIterable { case left, center, right }
+
+/// Which ends of an arrow get a head. `end` is where the drag finished.
+enum ArrowHeads: Int, CaseIterable {
+    case end, start, both
+    var atStart: Bool { self != .end }
+    var atEnd: Bool { self != .start }
+}
 enum TextVAlign: Int, CaseIterable { case top, middle, bottom }
 
 struct Style: Equatable {
@@ -108,6 +117,7 @@ struct Style: Equatable {
     var underline = false
     var hAlign: TextHAlign = .left
     var vAlign: TextVAlign = .top
+    var arrowHeads: ArrowHeads = .end
 
     var filled: Bool { fillColor != nil }
 }

@@ -252,6 +252,7 @@ final class StyleStore {
     var underline: Bool
     var hAlign: TextHAlign
     var vAlign: TextVAlign
+    var arrowHeads: ArrowHeads
     var lastTool: Tool
     private static let fillTools: [Tool] = [.rectangle, .ellipse, .text]
 
@@ -274,6 +275,7 @@ final class StyleStore {
         underline = defaults.bool(forKey: "text.underline")
         hAlign = TextHAlign(rawValue: defaults.integer(forKey: "text.hAlign")) ?? .left
         vAlign = TextVAlign(rawValue: defaults.integer(forKey: "text.vAlign")) ?? .top
+        arrowHeads = ArrowHeads(rawValue: defaults.integer(forKey: "arrow.heads")) ?? .end
         lastTool = Tool(rawValue: defaults.object(forKey: "lastTool") as? Int ?? -1) ?? .rectangle
         if lastTool == .crop { lastTool = .rectangle }
     }
@@ -287,7 +289,8 @@ final class StyleStore {
               fontSize: fontSize,
               fillColor: tool.usesFill ? fillColor[tool] : nil,
               borderColor: tool.usesBorder ? borderColor : nil,
-              bold: bold, italic: italic, underline: underline, hAlign: hAlign, vAlign: vAlign)
+              bold: bold, italic: italic, underline: underline, hAlign: hAlign, vAlign: vAlign,
+              arrowHeads: tool.usesArrowHeads ? arrowHeads : .end)
     }
 
     func update(for tool: Tool, _ mutate: (inout Style) -> Void) {
@@ -307,6 +310,7 @@ final class StyleStore {
         if tool.usesFont {
             bold = s.bold; italic = s.italic; underline = s.underline; hAlign = s.hAlign; vAlign = s.vAlign
         }
+        if tool.usesArrowHeads { arrowHeads = s.arrowHeads }
         save()
     }
 
@@ -324,6 +328,7 @@ final class StyleStore {
         defaults.set(underline, forKey: "text.underline")
         defaults.set(hAlign.rawValue, forKey: "text.hAlign")
         defaults.set(vAlign.rawValue, forKey: "text.vAlign")
+        defaults.set(arrowHeads.rawValue, forKey: "arrow.heads")
         defaults.set(lastTool.rawValue, forKey: "lastTool")
     }
 

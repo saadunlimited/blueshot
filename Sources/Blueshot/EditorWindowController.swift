@@ -64,6 +64,8 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, Canvas
     private(set) var swatches: [ColorSwatch] = []
     private let colorWell = NSColorWell(style: .minimal)
     let widthControl = NSSegmentedControl()
+    /// Arrows: head at the end, at the start, or at both ends.
+    let arrowHeadsControl = NSSegmentedControl()
     private let fillButton = ColorMenuButton(caption: "Fill", toolTip: "Fill colour for shapes, background for text boxes")
     let borderButton = ColorMenuButton(caption: "Border", toolTip: "Border colour for text boxes and pasted pictures")
     private enum PanelTarget { case fill, border }
@@ -272,6 +274,21 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, Canvas
         widthControl.target = self
         widthControl.action = #selector(widthPicked(_:))
 
+        arrowHeadsControl.segmentCount = ArrowHeads.allCases.count
+        arrowHeadsControl.trackingMode = .selectOne
+        for h in ArrowHeads.allCases {
+            let (sym, tip): (String, String) = switch h {
+            case .end: ("arrow.right", "Arrowhead at the end")
+            case .start: ("arrow.left", "Arrowhead at the start")
+            case .both: ("arrow.left.and.right", "Arrowheads at both ends")
+            }
+            arrowHeadsControl.setImage(Self.symbol(sym, tip), forSegment: h.rawValue)
+            arrowHeadsControl.setToolTip(tip, forSegment: h.rawValue)
+            arrowHeadsControl.setWidth(30, forSegment: h.rawValue)
+        }
+        arrowHeadsControl.target = self
+        arrowHeadsControl.action = #selector(arrowHeadsPicked(_:))
+
         fillButton.onChange = { [weak self] c in self?.changeStyle { $0.fillColor = c } }
         borderButton.onChange = { [weak self] c in self?.changeStyle { $0.borderColor = c } }
         fillButton.onCustom = { [weak self] in self?.openColorPanel(.fill) }
@@ -295,7 +312,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, Canvas
         spacer.setContentCompressionResistancePriority(.init(1), for: .horizontal)
 
         let stack = NSStackView(views: [swatchStack, colorWell, separator(),
-                                        widthControl, fillButton, borderButton, spacer, saveButton, copyButton])
+                                        widthControl, arrowHeadsControl, fillButton, borderButton, spacer, saveButton, copyButton])
         stack.orientation = .horizontal
         stack.alignment = .centerY
         stack.spacing = 8
@@ -465,6 +482,9 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, Canvas
         colorWell.isEnabled = target.usesColor
         widthControl.selectedSegment = Palette.widths.firstIndex(of: s.lineWidth) ?? -1
         widthControl.isEnabled = target.usesWidth
+        let heads = arrowHeadsInPlay
+        arrowHeadsControl.selectedSegment = heads?.rawValue ?? -1
+        arrowHeadsControl.isEnabled = heads != nil
         fillButton.color = s.fillColor
         fillButton.isEnabled = target.usesFill
         borderButton.color = s.borderColor
@@ -493,6 +513,22 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, Canvas
         panelTarget = nil
         let c = sender.color
         changeStyle(coalesce: true) { $0.color = c }
+    }
+
+    /// The heads the picker shows: the arrow tool's, or the selected arrow's (even among other selected shapes).
+    /// nil when no arrow is involved, which turns the picker off.
+    private var arrowHeadsInPlay: ArrowHeads? {
+        if canvas.isEditingText { return nil }
+        if let a = canvas.styleAnnotation?.tool == .arrow ? canvas.styleAnnotation
+            : canvas.selectedAnnotations.last(where: { $0.tool == .arrow }) { return a.style.arrowHeads }
+        return canvas.styleAnnotation == nil && canvas.tool == .arrow ? store.style(for: .arrow).arrowHeads : nil
+    }
+
+    @objc func arrowHeadsPicked(_ sender: NSSegmentedControl) {
+        guard let h = ArrowHeads(rawValue: sender.selectedSegment), arrowHeadsInPlay != nil else { return syncToolbar() }
+        store.update(for: .arrow) { $0.arrowHeads = h }
+        canvas.applyStyle { $0.arrowHeads = h }
+        syncToolbar()
     }
 
     @objc func widthPicked(_ sender: NSSegmentedControl) {

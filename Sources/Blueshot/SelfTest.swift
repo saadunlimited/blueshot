@@ -42,6 +42,8 @@ enum SelfTest {
         nothingOnScreen("multiSelectTests")
         pasteImageTests(dir)
         nothingOnScreen("pasteImageTests")
+        arrowHeadTests(dir)
+        nothingOnScreen("arrowHeadTests")
         textFormatTests()
         nothingOnScreen("textFormatTests")
         speedTests()
@@ -987,6 +989,74 @@ enum SelfTest {
         ed.widthPicked(ed.widthControl)
         if let img = doc.render() { write(img, dir.appendingPathComponent("pasted-picture.png"), pointSize: doc.size) }
         ed.window?.close()
+    }
+
+    static func arrowHeadTests(_ dir: URL) {
+        // Rendering: a head only where asked. Arrows run left → right along y = 100, 160, 220 (points; ×2 in pixels).
+        let doc = EditorDocument(image: testImage(width: 1600, height: 1000), scale: 2)
+        var st = Style(color: Palette.red, lineWidth: 3, fontSize: 20)
+        func arrow(_ y: CGFloat, _ h: ArrowHeads) -> Annotation {
+            st.arrowHeads = h
+            return Annotation(shape: .arrow(CGPoint(x: 100, y: y), CGPoint(x: 300, y: y)), style: st)
+        }
+        doc.annotations = [arrow(100, .end), arrow(160, .start), arrow(220, .both),
+                           arrow(280, .both), arrow(340, .end)]
+        doc.annotations[3].shape = .arrow(CGPoint(x: 100, y: 280), CGPoint(x: 116, y: 280))   // shorter than two heads
+        doc.annotations[4].style.lineWidth = 8
+        guard let img = doc.render() else { return check(false, "arrows render") }
+        write(img, dir.appendingPathComponent("arrow-heads.png"), pointSize: doc.size)
+        // 12pt in from a tip and 5pt off the shaft is inside a head (3pt line → 17pt head), outside the shaft.
+        func headAt(_ x: CGFloat, _ y: CGFloat) -> Bool { isRed(pixel(img, Int(x * 2), Int((y + 5) * 2))) }
+        check(headAt(288, 100) && !headAt(112, 100), "an end arrow has its head only at the end")
+        check(headAt(112, 160) && !headAt(288, 160), "a start arrow has its head only at the start")
+        check(headAt(112, 220) && headAt(288, 220), "a double arrow has a head at both ends")
+        check(isRed(pixel(img, 400, 440)), "the double arrow's shaft still joins the two heads")
+        check(isRed(pixel(img, 203, 560)) && isRed(pixel(img, 229, 560)) && !isRed(pixel(img, 216, 548)),
+              "a double arrow shorter than two heads shrinks them to meet in the middle")
+        check(Renderer.bounds(doc.annotations[2]).contains(CGRect(x: 100, y: 211.5, width: 200, height: 17)),
+              "a double arrow's bounds cover both heads")
+
+        // Editor: the toolbar picker, undo, and remembering it for the next arrow.
+        let ed = EditorWindowController(doc: EditorDocument(image: testImage(width: 1600, height: 1000), scale: 2))
+        let c = ed.canvas, edoc = ed.doc
+        ed.window?.contentView?.layoutSubtreeIfNeeded()
+        let control = ed.arrowHeadsControl
+        c.setTool(.rectangle)
+        check(!control.isEnabled, "the arrowhead picker is off for tools that aren't arrows")
+        c.setTool(.arrow)
+        check(control.isEnabled && control.selectedSegment == ArrowHeads.end.rawValue,
+              "with the arrow tool the picker is on, and new arrows start with a head at the end")
+        drag(c, CGPoint(x: 100, y: 300), CGPoint(x: 300, y: 300))
+        guard let drawn = edoc.annotations.last, drawn.tool == .arrow else { return check(false, "arrow drawn") }
+        check(drawn.style.arrowHeads == .end, "a drawn arrow has its head where the drag finished")
+        c.setTool(.select)
+        click(c, CGPoint(x: 200, y: 300))
+        check(c.selectedID == drawn.id && control.isEnabled, "selecting an arrow turns the picker on")
+        control.selectedSegment = ArrowHeads.both.rawValue
+        ed.arrowHeadsPicked(control)
+        check(edoc.annotation(id: drawn.id)?.style.arrowHeads == .both, "picking ↔ gives the selected arrow both heads")
+        control.selectedSegment = ArrowHeads.start.rawValue
+        ed.arrowHeadsPicked(control)
+        check(edoc.annotation(id: drawn.id)?.style.arrowHeads == .start, "picking ← moves the head to the start")
+        c.undo(nil)
+        check(edoc.annotation(id: drawn.id)?.style.arrowHeads == .both && control.selectedSegment == ArrowHeads.both.rawValue,
+              "⌘Z puts the previous heads back, and the picker follows")
+        c.setTool(.arrow)
+        drag(c, CGPoint(x: 100, y: 400), CGPoint(x: 300, y: 400))
+        check(edoc.annotations.last?.style.arrowHeads == .start,
+              "the next arrow uses the heads picked last (⌘Z undoes the arrow, not the setting, like colours)")
+
+        // Several selected: only arrows take it.
+        let rect = Annotation(shape: .rectangle(CGRect(x: 500, y: 100, width: 100, height: 80)), style: st)
+        edoc.annotations.append(rect)
+        c.selectAll(nil)
+        control.selectedSegment = ArrowHeads.start.rawValue
+        ed.arrowHeadsPicked(control)
+        check(edoc.annotations.filter { $0.tool == .arrow }.allSatisfy { $0.style.arrowHeads == .start }
+              && edoc.annotation(id: rect.id)?.style == rect.style,
+              "with several selected, the picker changes every arrow and leaves other shapes alone")
+        ed.window?.close()
+        StyleStore.shared.update(for: .arrow) { $0.arrowHeads = .end }
     }
 
     static func multiSelectTests(_ dir: URL) {

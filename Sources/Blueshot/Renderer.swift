@@ -77,11 +77,12 @@ enum Renderer {
         }
     }
 
-    static func arrowGeometry(_ s: CGPoint, _ e: CGPoint, lw: CGFloat) -> (shaftEnd: CGPoint, head: [CGPoint])? {
+    /// The head at `e` of an arrow from `s`. `maxHead` caps its length (half the arrow when both ends have one).
+    static func arrowGeometry(_ s: CGPoint, _ e: CGPoint, lw: CGFloat, maxHead: CGFloat? = nil) -> (shaftEnd: CGPoint, head: [CGPoint])? {
         let len = s.distance(to: e)
         guard len > 0.5 else { return nil }
         let ux = (e.x - s.x) / len, uy = (e.y - s.y) / len
-        let headLen = min(arrowHeadLength(lw), len)
+        let headLen = min(arrowHeadLength(lw), maxHead ?? len)
         let halfW = headLen * 0.5
         let base = CGPoint(x: e.x - ux * headLen, y: e.y - uy * headLen)
         let left = CGPoint(x: base.x - uy * halfW, y: base.y + ux * halfW)
@@ -294,23 +295,34 @@ enum Renderer {
             ctx.strokePath()
 
         case .arrow(let p0, let p1):
-            guard let g = arrowGeometry(p0, p1, lw: s.lineWidth) else { return }
-            if p0.distance(to: g.shaftEnd) > 0.5 && p0.distance(to: p1) > arrowHeadLength(s.lineWidth) {
+            let len = p0.distance(to: p1)
+            guard len > 0.5 else { return }
+            let heads = s.arrowHeads
+            let count = CGFloat(heads == .both ? 2 : 1)
+            let maxHead = len / count
+            let endHead = heads.atEnd ? arrowGeometry(p0, p1, lw: s.lineWidth, maxHead: maxHead) : nil
+            let startHead = heads.atStart ? arrowGeometry(p1, p0, lw: s.lineWidth, maxHead: maxHead) : nil
+            let a = startHead?.shaftEnd ?? p0, b = endHead?.shaftEnd ?? p1
+            if a.distance(to: b) > 0.5 && len > arrowHeadLength(s.lineWidth) * count {
                 ctx.setLineCap(.butt)
-                ctx.move(to: p0)
-                ctx.addLine(to: g.shaftEnd)
+                ctx.move(to: a)
+                ctx.addLine(to: b)
                 ctx.strokePath()
-                // Round the tail without rounding the end hidden in the head.
+                // Round a bare end without rounding the ends hidden in a head.
                 let r = s.lineWidth / 2
-                ctx.fillEllipse(in: CGRect(x: p0.x - r, y: p0.y - r, width: r * 2, height: r * 2))
+                for (p, head) in [(p0, startHead), (p1, endHead)] where head == nil {
+                    ctx.fillEllipse(in: CGRect(x: p.x - r, y: p.y - r, width: r * 2, height: r * 2))
+                }
             }
-            ctx.move(to: g.head[0])
-            ctx.addLine(to: g.head[1])
-            ctx.addLine(to: g.head[2])
-            ctx.closePath()
             ctx.setLineJoin(.miter)
             ctx.setLineWidth(1)
-            ctx.drawPath(using: .fillStroke)
+            for g in [startHead, endHead].compactMap({ $0 }) {
+                ctx.move(to: g.head[0])
+                ctx.addLine(to: g.head[1])
+                ctx.addLine(to: g.head[2])
+                ctx.closePath()
+                ctx.drawPath(using: .fillStroke)
+            }
 
         case .pen(let pts):
             ctx.addPath(smoothPath(pts))

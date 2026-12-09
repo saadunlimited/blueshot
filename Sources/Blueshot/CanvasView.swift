@@ -151,6 +151,7 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
             r.fontSize = new.fontSize; r.bold = new.bold; r.italic = new.italic; r.underline = new.underline
             r.hAlign = new.hAlign; r.vAlign = new.vAlign
         }
+        if t.usesArrowHeads { r.arrowHeads = new.arrowHeads }
         return r
     }
 

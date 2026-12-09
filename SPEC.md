@@ -94,3 +94,9 @@ A Greenshot-style capture-and-annotate tool for macOS, built for a copy/paste wo
 - Plain-key shortcuts are never menu key equivalents (they'd fire while typing in a text box); the canvas handles them.
   Copy & close keeps ⌘ + its key in the menu so it works mid-typing. ⌘/⌥/⌃ menu commands are left to the menu bar.
 - Reserved: Esc everywhere; arrows and ⇧ arrows in the editor; arrows, page keys, ⌘C, ⌘W and ⌘1–9 in the history window.
+
+## Arrowheads (2026-12-09)
+Arrows carry `Style.arrowHeads` (`end` / `start` / `both`; `end` = where the drag finished). The main toolbar has a
+three-button picker next to the line widths. It is enabled for the arrow tool, a selected arrow, or any selection that
+includes an arrow; it changes only the arrows in a mixed selection. The choice is remembered (`arrow.heads`) for new
+arrows. With both heads, each head is capped at half the arrow's length so short arrows still read.
