@@ -100,3 +100,9 @@ Arrows carry `Style.arrowHeads` (`end` / `start` / `both`; `end` = where the dra
 three-button picker next to the line widths. It is enabled for the arrow tool, a selected arrow, or any selection that
 includes an arrow; it changes only the arrows in a mixed selection. The choice is remembered (`arrow.heads`) for new
 arrows. With both heads, each head is capped at half the arrow's length so short arrows still read.
+
+## Shape outlines (2026-12-10)
+Rectangles and ellipses carry `Style.outline`. The Border menu is enabled for them: None sets `outline = false`, a
+colour sets the shape colour and `outline = true`; colour swatches/keys also set `outline = true`. The outline is only
+skipped when the shape has a fill (`showsOutline = outline || fillColor == nil`), and Border's None is disabled for an
+unfilled shape. Remembered per tool (`outline.rectangle`, `outline.ellipse`).

@@ -113,8 +113,14 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
     /// `coalesce`: merge with the previous style change on the same shape if it was < 1.5 s ago
     /// (the colour panel fires continuously while you drag in it).
     func applyStyle(coalesce: Bool = false, _ mutate: (inout Style) -> Void) {
+        applyStyle(coalesce: coalesce, perTool: { s, _ in mutate(&s) })
+    }
+
+    /// Like `applyStyle`, for changes that mean something different per element (Border: a text box's border,
+    /// a rectangle's outline).
+    func applyStyle(coalesce: Bool = false, perTool mutate: (inout Style, Tool) -> Void) {
         if let tv = textView, var s = editingStyle {
-            mutate(&s)
+            mutate(&s, .text)
             editingStyle = s
             configure(tv, s)
             resizeTextView()
@@ -126,7 +132,7 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
         var updated: [Annotation] = []
         for var a in targets {
             var s = a.style
-            mutate(&s)
+            mutate(&s, a.tool)
             // With several selected, each element only takes the settings its tool uses (no fill on an arrow).
             let next = targets.count == 1 ? s : Self.merge(a.style, s, a.tool)
             if next != a.style { a.style = next; updated.append(a) }
@@ -152,6 +158,7 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
             r.hAlign = new.hAlign; r.vAlign = new.vAlign
         }
         if t.usesArrowHeads { r.arrowHeads = new.arrowHeads }
+        if t.usesOutline { r.outline = new.outline }
         return r
     }
 

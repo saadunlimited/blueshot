@@ -67,7 +67,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, Canvas
     /// Arrows: head at the end, at the start, or at both ends.
     let arrowHeadsControl = NSSegmentedControl()
     private let fillButton = ColorMenuButton(caption: "Fill", toolTip: "Fill colour for shapes, background for text boxes")
-    let borderButton = ColorMenuButton(caption: "Border", toolTip: "Border colour for text boxes and pasted pictures")
+    let borderButton = ColorMenuButton(caption: "Border", toolTip: "Outline of rectangles and ellipses (None hides it once the shape has a Fill), border of text boxes and pasted pictures")
     private enum PanelTarget { case fill, border }
     private var panelTarget: PanelTarget?
     private let fontPopup = NSPopUpButton(frame: .zero, pullsDown: false)
@@ -290,7 +290,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, Canvas
         arrowHeadsControl.action = #selector(arrowHeadsPicked(_:))
 
         fillButton.onChange = { [weak self] c in self?.changeStyle { $0.fillColor = c } }
-        borderButton.onChange = { [weak self] c in self?.changeStyle { $0.borderColor = c } }
+        borderButton.onChange = { [weak self] c in self?.borderPicked(c) }
         fillButton.onCustom = { [weak self] in self?.openColorPanel(.fill) }
         borderButton.onCustom = { [weak self] in self?.openColorPanel(.border) }
 
@@ -487,7 +487,10 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, Canvas
         arrowHeadsControl.isEnabled = heads != nil
         fillButton.color = s.fillColor
         fillButton.isEnabled = target.usesFill
-        borderButton.color = s.borderColor
+        borderButton.color = target.usesOutline ? (s.showsOutline ? s.color : nil) : s.borderColor
+        // A shape needs a fill or an outline, or you couldn't see it.
+        borderButton.setNoneAllowed(!target.usesOutline || s.filled,
+                                    reason: "Give the shape a Fill first: without one, hiding the outline would make it invisible")
         if let i = Palette.fontSizes.firstIndex(of: s.fontSize) { fontPopup.selectItem(at: i) }
         formatControl.setSelected(s.bold, forSegment: 0)
         formatControl.setSelected(s.italic, forSegment: 1)
@@ -496,7 +499,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, Canvas
         vAlignControl.selectedSegment = s.vAlign.rawValue
         // The text row never hides (hiding it would shift the canvas); its controls just enable for text.
         for control in [fontPopup, formatControl, hAlignControl, vAlignControl] as [NSControl] { control.isEnabled = target.usesFont }
-        borderButton.isEnabled = target.usesBorder
+        borderButton.isEnabled = target.usesBorder || target.usesOutline
         textCaption.textColor = target.usesFont ? .secondaryLabelColor : .tertiaryLabelColor
         hintLabel.stringValue = target == .picture && !canvas.isEditingText ? Tool.picture.hint : canvas.tool.hint
     }
@@ -507,12 +510,29 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, Canvas
         syncToolbar()
     }
 
-    private func setColor(_ c: NSColor) { changeStyle { $0.color = c } }
+    private func changeStyle(coalesce: Bool = false, perTool mutate: (inout Style, Tool) -> Void) {
+        let tool = styleTargetTool
+        store.update(for: tool) { mutate(&$0, tool) }
+        canvas.applyStyle(coalesce: coalesce, perTool: mutate)
+        syncToolbar()
+    }
+
+    /// Picking a colour also brings back a hidden outline, so the click visibly does something.
+    private func setColor(_ c: NSColor, coalesce: Bool = false) {
+        changeStyle(coalesce: coalesce) { $0.color = c; $0.outline = true }
+    }
+
+    /// Border: a text box's or picture's border; a rectangle's or ellipse's outline (None hides it when filled).
+    func borderPicked(_ c: NSColor?, coalesce: Bool = false) {
+        changeStyle(coalesce: coalesce) { s, tool in
+            guard tool.usesOutline else { s.borderColor = c; return }
+            if let c { s.color = c; s.outline = true } else if s.filled { s.outline = false }
+        }
+    }
 
     @objc private func colorWellChanged(_ sender: NSColorWell) {
         panelTarget = nil
-        let c = sender.color
-        changeStyle(coalesce: true) { $0.color = c }
+        setColor(sender.color, coalesce: true)
     }
 
     /// The heads the picker shows: the arrow tool's, or the selected arrow's (even among other selected shapes).
@@ -545,7 +565,8 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, Canvas
         panelTarget = target
         let panel = NSColorPanel.shared
         panel.showsAlpha = true
-        panel.color = (target == .fill ? effectiveStyle.fillColor : effectiveStyle.borderColor) ?? .white
+        let border = styleTargetTool.usesOutline ? effectiveStyle.color : effectiveStyle.borderColor
+        panel.color = (target == .fill ? effectiveStyle.fillColor : border) ?? .white
         panel.setTarget(self)
         panel.setAction(#selector(panelColorChanged(_:)))
         panel.orderFront(nil)
@@ -556,7 +577,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, Canvas
         let c = sender.color
         switch target {
         case .fill: changeStyle(coalesce: true) { $0.fillColor = c }
-        case .border: changeStyle(coalesce: true) { $0.borderColor = c }
+        case .border: borderPicked(c, coalesce: true)
         }
     }
 

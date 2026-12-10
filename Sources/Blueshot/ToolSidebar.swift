@@ -185,6 +185,13 @@ final class ColorMenuButton: NSPopUpButton {
     var onChange: ((NSColor?) -> Void)?
     var onCustom: (() -> Void)?
     private let caption: String
+    private let noneItem = NSMenuItem(title: "None", action: #selector(pick(_:)), keyEquivalent: "")
+    /// Whether "None" can be picked, and why not (shown as its tooltip).
+    func setNoneAllowed(_ allowed: Bool, reason: String? = nil) {
+        noneItem.isEnabled = allowed
+        noneItem.toolTip = allowed ? nil : reason
+    }
+    var noneAllowed: Bool { noneItem.isEnabled }
 
     init(caption: String, toolTip: String) {
         self.caption = caption
@@ -192,8 +199,9 @@ final class ColorMenuButton: NSPopUpButton {
         self.toolTip = toolTip
         (cell as? NSPopUpButtonCell)?.arrowPosition = .arrowAtBottom
         let m = NSMenu()
+        m.autoenablesItems = false   // so "None" can be turned off (see setNoneAllowed)
         m.addItem(NSMenuItem(title: caption, action: nil, keyEquivalent: ""))   // title row of a pull-down
-        let none = NSMenuItem(title: "None", action: #selector(pick(_:)), keyEquivalent: "")
+        let none = noneItem
         none.image = Self.swatch(nil)
         none.target = self
         m.addItem(none)

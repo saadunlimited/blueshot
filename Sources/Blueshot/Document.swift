@@ -253,6 +253,7 @@ final class StyleStore {
     var hAlign: TextHAlign
     var vAlign: TextVAlign
     var arrowHeads: ArrowHeads
+    var outline: [Tool: Bool] = [:]   // rectangle / ellipse; absent = shown
     var lastTool: Tool
     private static let fillTools: [Tool] = [.rectangle, .ellipse, .text]
 
@@ -276,6 +277,7 @@ final class StyleStore {
         hAlign = TextHAlign(rawValue: defaults.integer(forKey: "text.hAlign")) ?? .left
         vAlign = TextVAlign(rawValue: defaults.integer(forKey: "text.vAlign")) ?? .top
         arrowHeads = ArrowHeads(rawValue: defaults.integer(forKey: "arrow.heads")) ?? .end
+        for t in Tool.allCases where t.usesOutline { outline[t] = defaults.object(forKey: "outline.\(t)") as? Bool }
         lastTool = Tool(rawValue: defaults.object(forKey: "lastTool") as? Int ?? -1) ?? .rectangle
         if lastTool == .crop { lastTool = .rectangle }
     }
@@ -290,7 +292,8 @@ final class StyleStore {
               fillColor: tool.usesFill ? fillColor[tool] : nil,
               borderColor: tool.usesBorder ? borderColor : nil,
               bold: bold, italic: italic, underline: underline, hAlign: hAlign, vAlign: vAlign,
-              arrowHeads: tool.usesArrowHeads ? arrowHeads : .end)
+              arrowHeads: tool.usesArrowHeads ? arrowHeads : .end,
+              outline: tool.usesOutline ? outline[tool] ?? true : true)
     }
 
     func update(for tool: Tool, _ mutate: (inout Style) -> Void) {
@@ -311,6 +314,7 @@ final class StyleStore {
             bold = s.bold; italic = s.italic; underline = s.underline; hAlign = s.hAlign; vAlign = s.vAlign
         }
         if tool.usesArrowHeads { arrowHeads = s.arrowHeads }
+        if tool.usesOutline { outline[tool] = s.outline }
         save()
     }
 
@@ -329,6 +333,7 @@ final class StyleStore {
         defaults.set(hAlign.rawValue, forKey: "text.hAlign")
         defaults.set(vAlign.rawValue, forKey: "text.vAlign")
         defaults.set(arrowHeads.rawValue, forKey: "arrow.heads")
+        for t in Tool.allCases where t.usesOutline { defaults.set(outline[t] ?? true, forKey: "outline.\(t)") }
         defaults.set(lastTool.rawValue, forKey: "lastTool")
     }
 

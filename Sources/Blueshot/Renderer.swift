@@ -283,12 +283,12 @@ enum Renderer {
             let rr = r.standardized
             if let f = s.fillColor { ctx.setFillColor(f.srgb.cgColor); ctx.fill(rr) }
             ctx.setLineJoin(.miter)
-            ctx.stroke(rr)
+            if s.showsOutline { ctx.stroke(rr) }
 
         case .ellipse(let r):
             let rr = r.standardized
             if let f = s.fillColor { ctx.setFillColor(f.srgb.cgColor); ctx.fillEllipse(in: rr) }
-            ctx.strokeEllipse(in: rr)
+            if s.showsOutline { ctx.strokeEllipse(in: rr) }
 
         case .line(let p0, let p1):
             ctx.move(to: p0)

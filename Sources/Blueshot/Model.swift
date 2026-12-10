@@ -62,6 +62,8 @@ enum Tool: Int, CaseIterable {
     var usesBorder: Bool { self == .text || self == .picture }
     var usesFont: Bool { self == .text }
     var usesArrowHeads: Bool { self == .arrow }
+    /// Rectangles and ellipses: Border shows or hides their outline (hidden only works when they have a fill).
+    var usesOutline: Bool { self == .rectangle || self == .ellipse }
 
     var hint: String {
         switch self {
@@ -118,8 +120,11 @@ struct Style: Equatable {
     var hAlign: TextHAlign = .left
     var vAlign: TextVAlign = .top
     var arrowHeads: ArrowHeads = .end
+    /// Rectangles/ellipses: draw the outline. Ignored without a fill, so a shape never turns invisible.
+    var outline = true
 
     var filled: Bool { fillColor != nil }
+    var showsOutline: Bool { outline || fillColor == nil }
 }
 
 enum Palette {

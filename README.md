@@ -38,6 +38,8 @@ Blueshot is an independent project and isn't affiliated with Greenshot.
   capture, or drag images onto it. Move, resize (corners keep proportions, ⇧ frees them), layer and delete it like any element.
   Give it a frame with **Border** (colour, or None) and the width buttons (thickness); the next paste uses the same frame.
 - Fill toggle: solid rectangles/ellipses (great for redacting) and a background behind text.
+- **Border** on a filled rectangle or ellipse: **None** hides its outline (a clean white box to cover something up),
+  a colour brings it back. A shape without a fill always keeps its outline, so it can't go invisible.
 - Crop: drag the area to keep, then ↩ or double-click. Esc cancels. Undo un-crops.
 - **1–7** set the colour of the selection (or the next shape): 1 red · 2 orange · 3 yellow · 4 green · 5 blue · 6 black · 7 white.
 - Text row: size (**⌘↑ / ⌘↓**) · **B** / *I* / U (⌘B ⌘I ⌘U) · align left/centre/right · align top/middle/bottom. Fill + Border are on the main row.

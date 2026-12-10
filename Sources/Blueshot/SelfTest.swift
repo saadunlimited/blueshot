@@ -44,6 +44,8 @@ enum SelfTest {
         nothingOnScreen("pasteImageTests")
         arrowHeadTests(dir)
         nothingOnScreen("arrowHeadTests")
+        outlineTests(dir)
+        nothingOnScreen("outlineTests")
         textFormatTests()
         nothingOnScreen("textFormatTests")
         speedTests()
@@ -1073,6 +1075,87 @@ enum SelfTest {
               "with several selected, the picker changes every arrow and leaves other shapes alone")
         ed.window?.close()
         StyleStore.shared.update(for: .arrow) { $0.arrowHeads = .end }
+    }
+
+    static func outlineTests(_ dir: URL) {
+        // Rendering: a filled shape can drop its outline; an unfilled one always keeps it (or it would vanish).
+        let doc = EditorDocument(image: testImage(width: 1600, height: 1000), scale: 2)
+        var st = Style(color: Palette.red, lineWidth: 5, fontSize: 20)
+        st.fillColor = .white
+        var noLine = st; noLine.outline = false
+        var bare = noLine; bare.fillColor = nil
+        doc.annotations = [
+            Annotation(shape: .rectangle(CGRect(x: 100, y: 100, width: 200, height: 100)), style: st),
+            Annotation(shape: .rectangle(CGRect(x: 100, y: 250, width: 200, height: 100)), style: noLine),
+            Annotation(shape: .ellipse(CGRect(x: 400, y: 250, width: 200, height: 100)), style: noLine),
+            Annotation(shape: .rectangle(CGRect(x: 100, y: 400, width: 200, height: 80)), style: bare),
+        ]
+        guard let img = doc.render() else { return check(false, "outlines render") }
+        write(img, dir.appendingPathComponent("outlines.png"), pointSize: doc.size)
+        func px(_ x: CGFloat, _ y: CGFloat) -> (r: CGFloat, g: CGFloat, b: CGFloat) { pixel(img, Int(x * 2), Int(y * 2)) }
+        func white(_ p: (r: CGFloat, g: CGFloat, b: CGFloat)) -> Bool { p.r > 0.97 && p.g > 0.97 && p.b > 0.97 }
+        check(isRed(px(100, 150)) && white(px(200, 150)), "a filled rectangle shows its outline by default")
+        check(white(px(100.5, 300)) && white(px(200, 300)) && !white(px(97, 300)),
+              "with the outline off, a filled rectangle is just its fill: no red edge, nothing outside it")
+        check(white(px(400.5, 300)) && !isRed(px(400, 300)), "with the outline off, a filled ellipse has no edge either")
+        check(isRed(px(100, 440)), "a shape with no fill keeps its outline even when it's turned off, so it never vanishes")
+
+        // Editor: Border on a selected rectangle.
+        let ed = EditorWindowController(doc: EditorDocument(image: testImage(width: 1600, height: 1000), scale: 2))
+        let c = ed.canvas, edoc = ed.doc
+        ed.window?.contentView?.layoutSubtreeIfNeeded()
+        c.setTool(.rectangle)
+        check(ed.borderButton.isEnabled, "Border is available for the rectangle tool")
+        drag(c, CGPoint(x: 100, y: 100), CGPoint(x: 300, y: 220))
+        guard let r = edoc.annotations.last, r.tool == .rectangle else { return check(false, "rectangle drawn") }
+        c.setTool(.select)
+        click(c, CGPoint(x: 100, y: 160))
+        check(c.selectedID == r.id && ed.borderButton.isEnabled && ed.borderButton.color?.isClose(to: r.style.color) == true,
+              "a selected rectangle shows its outline colour under Border")
+        check(!ed.borderButton.noneAllowed, "without a fill, Border's None is off (the rectangle would disappear)")
+        ed.borderPicked(nil)
+        check(edoc.annotation(id: r.id)?.style.showsOutline == true, "None on an unfilled rectangle leaves it visible")
+
+        c.applyStyle { $0.fillColor = .white }
+        ed.canvasStateChanged()
+        check(ed.borderButton.noneAllowed, "with a fill, Border's None is available")
+        ed.borderPicked(nil)
+        let hidden = edoc.annotation(id: r.id)?.style
+        check(hidden?.showsOutline == false && hidden?.filled == true && ed.borderButton.color == nil,
+              "Border → None hides a filled rectangle's outline, and Border shows None")
+        c.undo(nil)
+        check(edoc.annotation(id: r.id)?.style.showsOutline == true, "⌘Z brings the outline back")
+        c.redo(nil)
+        let blue = Palette.colors[4].color
+        ed.borderPicked(blue)
+        let shown = edoc.annotation(id: r.id)?.style
+        check(shown?.showsOutline == true && shown?.color.isClose(to: blue) == true,
+              "picking a Border colour shows the outline again, in that colour")
+        ed.borderPicked(nil)
+        key(c, "2", code: kVK_ANSI_2)
+        check(edoc.annotation(id: r.id)?.style.showsOutline == true, "a colour key (1–7) also brings the outline back")
+
+        // Mixed selection: Border → None hides the rectangle's outline and removes the text box's border.
+        ed.borderPicked(nil)
+        var boxed = Style(color: Palette.red, lineWidth: 3, fontSize: 20); boxed.borderColor = Palette.red
+        let t = Annotation(shape: .text(CGPoint(x: 400, y: 300), "Note", .auto), style: boxed)
+        edoc.annotations.append(t)
+        ed.borderPicked(Palette.red)   // outline back on the rectangle
+        c.selectAll(nil)
+        ed.borderPicked(nil)
+        check(edoc.annotation(id: r.id)?.style.showsOutline == false && edoc.annotation(id: t.id)?.style.borderColor == nil
+              && edoc.annotation(id: t.id)?.style.color.isClose(to: Palette.red) == true,
+              "with several selected, None hides shape outlines and text borders (text colour untouched)")
+
+        // Remembered for the next rectangle (when you set the fill from the toolbar, which the tool remembers too).
+        click(c, CGPoint(x: 700, y: 450))
+        c.setTool(.rectangle)
+        StyleStore.shared.update(for: .rectangle) { $0.fillColor = .white }
+        ed.borderPicked(nil)
+        drag(c, CGPoint(x: 500, y: 100), CGPoint(x: 700, y: 200))
+        check(edoc.annotations.last?.style.showsOutline == false, "the next filled rectangle is drawn without an outline")
+        ed.window?.close()
+        StyleStore.shared.update(for: .rectangle) { $0.fillColor = nil; $0.outline = true }
     }
 
     static func multiSelectTests(_ dir: URL) {
