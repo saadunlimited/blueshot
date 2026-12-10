@@ -1039,6 +1039,15 @@ enum SelfTest {
         let c = ed.canvas, edoc = ed.doc
         ed.window?.contentView?.layoutSubtreeIfNeeded()
         let control = ed.arrowHeadsControl
+        let iconWidths = ArrowHeads.allCases.map { control.image(forSegment: $0.rawValue)?.size.width ?? 0 }
+        check(Set(iconWidths).count == 1 && iconWidths[0] >= 22, "→ / ← / ↔ icons are all the same, longer length (\(iconWidths))")
+        for h in ArrowHeads.allCases {
+            let img = EditorWindowController.arrowImage(h)
+            if let tiff = img.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff),
+               let png = rep.representation(using: .png, properties: [:]) {
+                try? png.write(to: dir.appendingPathComponent("arrow-icon-\(h).png"))
+            }
+        }
         c.setTool(.rectangle)
         check(!control.isEnabled, "the arrowhead picker is off for tools that aren't arrows")
         c.setTool(.arrow)

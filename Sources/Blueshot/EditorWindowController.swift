@@ -237,6 +237,35 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, Canvas
         return box
     }
 
+    /// → / ← / ↔ drawn to the same, longer length (the stock ↔ symbol is much shorter than → and ←).
+    static func arrowImage(_ h: ArrowHeads) -> NSImage {
+        let size = NSSize(width: 24, height: 14)
+        let img = NSImage(size: size, flipped: false) { _ in
+            let y = size.height / 2, left: CGFloat = 1.5, right = size.width - 1.5, head: CGFloat = 4.5
+            let path = NSBezierPath()
+            path.lineWidth = 1.6
+            path.lineCapStyle = .round
+            path.lineJoinStyle = .round
+            path.move(to: CGPoint(x: left, y: y))
+            path.line(to: CGPoint(x: right, y: y))
+            if h.atEnd {
+                path.move(to: CGPoint(x: right - head, y: y + head))
+                path.line(to: CGPoint(x: right, y: y))
+                path.line(to: CGPoint(x: right - head, y: y - head))
+            }
+            if h.atStart {
+                path.move(to: CGPoint(x: left + head, y: y + head))
+                path.line(to: CGPoint(x: left, y: y))
+                path.line(to: CGPoint(x: left + head, y: y - head))
+            }
+            NSColor.black.setStroke()
+            path.stroke()
+            return true
+        }
+        img.isTemplate = true
+        return img
+    }
+
     private static func lineImage(_ thickness: CGFloat) -> NSImage {
         let img = NSImage(size: NSSize(width: 20, height: 14), flipped: false) { _ in
             NSColor.black.setFill()
@@ -277,14 +306,16 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, Canvas
         arrowHeadsControl.segmentCount = ArrowHeads.allCases.count
         arrowHeadsControl.trackingMode = .selectOne
         for h in ArrowHeads.allCases {
-            let (sym, tip): (String, String) = switch h {
-            case .end: ("arrow.right", "Arrowhead at the end")
-            case .start: ("arrow.left", "Arrowhead at the start")
-            case .both: ("arrow.left.and.right", "Arrowheads at both ends")
+            let tip = switch h {
+            case .end: "Arrowhead at the end"
+            case .start: "Arrowhead at the start"
+            case .both: "Arrowheads at both ends"
             }
-            arrowHeadsControl.setImage(Self.symbol(sym, tip), forSegment: h.rawValue)
+            let img = Self.arrowImage(h)
+            img.accessibilityDescription = tip
+            arrowHeadsControl.setImage(img, forSegment: h.rawValue)
             arrowHeadsControl.setToolTip(tip, forSegment: h.rawValue)
-            arrowHeadsControl.setWidth(30, forSegment: h.rawValue)
+            arrowHeadsControl.setWidth(36, forSegment: h.rawValue)
         }
         arrowHeadsControl.target = self
         arrowHeadsControl.action = #selector(arrowHeadsPicked(_:))
