@@ -106,3 +106,9 @@ Rectangles and ellipses carry `Style.outline`. The Border menu is enabled for th
 colour sets the shape colour and `outline = true`; colour swatches/keys also set `outline = true`. The outline is only
 skipped when the shape has a fill (`showsOutline = outline || fillColor == nil`), and Border's None is disabled for an
 unfilled shape. Remembered per tool (`outline.rectangle`, `outline.ellipse`).
+
+## Clicks beside the screenshot, size buttons (2026-12-22)
+The canvas is exactly the screenshot's size, so `CenteringClipView.hitTest` hands clicks on the grey area to
+`CanvasView.viewForClickOutside`: elements and handles there can be grabbed, a click finishes typing, and the select tool
+can deselect or start a marquee. Drawing tools can't start a shape there (it wouldn't be exported).
+The text row has size down / up buttons next to the size menu; each is off at its end of the size list.

@@ -42,9 +42,11 @@ Blueshot is an independent project and isn't affiliated with Greenshot.
   a colour brings it back. A shape without a fill always keeps its outline, so it can't go invisible.
 - Crop: drag the area to keep, then ↩ or double-click. Esc cancels. Undo un-crops.
 - **1–7** set the colour of the selection (or the next shape): 1 red · 2 orange · 3 yellow · 4 green · 5 blue · 6 black · 7 white.
-- Text row: size (**⌘↑ / ⌘↓**) · **B** / *I* / U (⌘B ⌘I ⌘U) · align left/centre/right · align top/middle/bottom. Fill + Border are on the main row.
+- Text row: size (pick one, or click **⌄ / ⌃** for the next size down / up; **⌘↑ / ⌘↓**) · **B** / *I* / U (⌘B ⌘I ⌘U) · align left/centre/right · align top/middle/bottom. Fill + Border are on the main row.
 - Opening a text box (double-click with V, or click with T) puts the caret where you clicked. While typing, clicks anywhere
   inside the box move the caret; only clicks outside finish editing (⌘A selects all the text).
+- Anything hanging over the edge of the screenshot can still be clicked, moved and resized out there (only the part on the
+  screenshot is exported). If it runs out of the window, zoom out (⌘-) to reach it.
 - Text boxes grow downward: a drawn box keeps its width; a clicked box widens up to ~400pt, then wraps.
 - **Right-click** any element: Bring to Front (⌥⌘]) · Bring Forward (⌘]) · Send Backward (⌘[) · Send to Back (⌥⌘[) · Delete.
 - Menu bar icon → **Settings…** (⌘,): **Selection speed** slider for the capture screen (0.5×–2×, 1× = normal Mac pointer).

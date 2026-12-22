@@ -11,6 +11,14 @@ final class CenteringClipView: NSClipView {
         if r.height > f.height { r.origin.y = (f.height - r.height) / 2 }
         return r
     }
+
+    /// The canvas is exactly as big as the screenshot, so clicks on the grey area around it land here. Hand them
+    /// to the canvas when they're meant for something on it, like a text box hanging over the edge.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let hit = super.hitTest(point)
+        guard hit === self, let canvas = documentView as? CanvasView else { return hit }
+        return canvas.viewForClickOutside(at: canvas.convert(point, from: superview)) ?? hit
+    }
 }
 
 final class ColorSwatch: NSView {
@@ -71,6 +79,8 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, Canvas
     private enum PanelTarget { case fill, border }
     private var panelTarget: PanelTarget?
     private let fontPopup = NSPopUpButton(frame: .zero, pullsDown: false)
+    /// One size down / up, next to the size menu.
+    let fontStepControl = NSSegmentedControl()
     private let formatControl = NSSegmentedControl()
     private let hAlignControl = NSSegmentedControl()
     private let vAlignControl = NSSegmentedControl()
@@ -374,6 +384,15 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, Canvas
         caption.font = .systemFont(ofSize: 11, weight: .semibold)
         caption.textColor = .secondaryLabelColor
 
+        fontStepControl.segmentCount = 2
+        fontStepControl.trackingMode = .momentary
+        for (i, (sym, tip)) in [("chevron.down", "Smaller text"), ("chevron.up", "Bigger text")].enumerated() {
+            fontStepControl.setImage(Self.symbol(sym, tip), forSegment: i)
+            fontStepControl.setWidth(30, forSegment: i)
+        }
+        fontStepControl.target = self
+        fontStepControl.action = #selector(fontStepPicked(_:))
+
         formatControl.segmentCount = 3
         formatControl.trackingMode = .selectAny
         for (i, (sym, tip)) in [("bold", "Bold (⌘B)"), ("italic", "Italic (⌘I)"), ("underline", "Underline (⌘U)")].enumerated() {
@@ -406,7 +425,8 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, Canvas
         vAlignControl.target = self
         vAlignControl.action = #selector(vAlignPicked(_:))
 
-        let row = NSStackView(views: [caption, fontPopup, formatControl, separator(), hAlignControl, vAlignControl])
+        let row = NSStackView(views: [caption, fontPopup, fontStepControl, formatControl, separator(), hAlignControl, vAlignControl])
+        row.setCustomSpacing(4, after: fontPopup)
         row.orientation = .horizontal
         row.alignment = .centerY
         row.spacing = 8
@@ -529,7 +549,12 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, Canvas
         hAlignControl.selectedSegment = s.hAlign.rawValue
         vAlignControl.selectedSegment = s.vAlign.rawValue
         // The text row never hides (hiding it would shift the canvas); its controls just enable for text.
-        for control in [fontPopup, formatControl, hAlignControl, vAlignControl] as [NSControl] { control.isEnabled = target.usesFont }
+        for control in [fontPopup, fontStepControl, formatControl, hAlignControl, vAlignControl] as [NSControl] { control.isEnabled = target.usesFont }
+        for (i, dir, name, action) in [(0, -1, "Smaller text", Shortcuts.Action.smaller), (1, 1, "Bigger text", .bigger)] {
+            fontStepControl.setEnabled(target.usesFont && nextFontSize(dir) != nil, forSegment: i)
+            let keys = Shortcuts.shortcut(for: action).map { " (\($0.display))" } ?? ""
+            fontStepControl.setToolTip(name + keys, forSegment: i)
+        }
         borderButton.isEnabled = target.usesBorder || target.usesOutline
         textCaption.textColor = target.usesFont ? .secondaryLabelColor : .tertiaryLabelColor
         hintLabel.stringValue = target == .picture && !canvas.isEditingText ? Tool.picture.hint : canvas.tool.hint
@@ -652,11 +677,23 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, Canvas
     @objc func increaseFontSize(_ sender: Any?) { stepFontSize(+1) }
     @objc func decreaseFontSize(_ sender: Any?) { stepFontSize(-1) }
 
+    @objc func fontStepPicked(_ sender: NSSegmentedControl) {
+        switch sender.selectedSegment {
+        case 0: stepFontSize(-1)
+        case 1: stepFontSize(+1)
+        default: break
+        }
+    }
+
+    /// The next size up (+1) or down (-1) in the size menu; nil at either end.
+    private func nextFontSize(_ dir: Int) -> CGFloat? {
+        let sizes = Palette.fontSizes, cur = effectiveStyle.fontSize
+        return dir > 0 ? sizes.first { $0 > cur + 0.01 } : sizes.last { $0 < cur - 0.01 }
+    }
+
     private func stepFontSize(_ dir: Int) {
         guard styleTargetTool.usesFont else { return }
-        let sizes = Palette.fontSizes, cur = effectiveStyle.fontSize
-        let next = dir > 0 ? sizes.first { $0 > cur + 0.01 } : sizes.last { $0 < cur - 0.01 }
-        guard let next else { NSSound.beep(); return }
+        guard let next = nextFontSize(dir) else { NSSound.beep(); return }
         changeStyle { $0.fontSize = next }
     }
 

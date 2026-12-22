@@ -306,7 +306,9 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
     private func invalidate(_ rects: CGRect...) {
         let pad = 14 / magnification + 4
         for r in rects where !r.isNull && !r.isInfinite {
-            setNeedsDisplay(r.insetBy(dx: -pad, dy: -pad))
+            let padded = r.insetBy(dx: -pad, dy: -pad)
+            // Partly beside the screenshot: a partial repaint could be cut off at the canvas edge, so redraw it all.
+            if bounds.contains(padded) { setNeedsDisplay(padded) } else { needsDisplay = true }
         }
     }
 
@@ -331,6 +333,18 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
         return handles
             .filter { abs($0.1.x - p.x) <= reach && abs($0.1.y - p.y) <= reach }
             .min { $0.1.distance(to: p) < $1.1.distance(to: p) }?.0   // nearest wins when handles crowd
+    }
+
+    /// Who gets a click beside the screenshot (`p` in canvas coordinates): the text being typed in, or the canvas
+    /// when there's something to grab there, typing to finish, or a selection to change. nil = nobody, so a drawing
+    /// tool can't start a new shape out where it wouldn't be exported.
+    func viewForClickOutside(at p: CGPoint) -> NSView? {
+        if let tv = textView { return tv.frame.contains(p) ? tv.hitTest(p) ?? self : self }
+        if tool == .crop {
+            return cropRect.flatMap { handle(at: p, in: Geometry.boxHandles($0)) } == nil ? nil : self
+        }
+        if tool == .select || topAnnotation(at: p) != nil { return self }
+        return selectedAnnotation.flatMap { handle(at: p, in: Renderer.handles($0)) } == nil ? nil : self
     }
 
     // MARK: Mouse

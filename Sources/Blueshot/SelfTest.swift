@@ -46,6 +46,8 @@ enum SelfTest {
         nothingOnScreen("arrowHeadTests")
         outlineTests(dir)
         nothingOnScreen("outlineTests")
+        outsideTests(dir)
+        nothingOnScreen("outsideTests")
         textFormatTests()
         nothingOnScreen("textFormatTests")
         speedTests()
@@ -1084,6 +1086,94 @@ enum SelfTest {
               "with several selected, the picker changes every arrow and leaves other shapes alone")
         ed.window?.close()
         StyleStore.shared.update(for: .arrow) { $0.arrowHeads = .end }
+    }
+
+    /// A narrow strip with a text box hanging over both sides. Clicks go through the window's own hit testing,
+    /// because that's where they used to get lost.
+    static func outsideTests(_ dir: URL) {
+        let ed = EditorWindowController(doc: EditorDocument(image: testImage(width: 300, height: 1000), scale: 2))
+        let c = ed.canvas, doc = ed.doc   // 150×500 points
+        guard let content = ed.window?.contentView, let frameView = content.superview else { return check(false, "editor has a window") }
+        content.layoutSubtreeIfNeeded()
+        func target(_ p: CGPoint) -> NSView? { content.hitTest(frameView.convert(c.convert(p, to: nil), from: nil)) }
+        func handlePoint(_ id: UUID, _ h: Handle) -> CGPoint {
+            Renderer.handles(doc.annotation(id: id)!).first { $0.0 == h }!.1
+        }
+        let st = Style(color: Palette.red, lineWidth: 3, fontSize: 20)
+        let t = Annotation(shape: .text(CGPoint(x: -60, y: 100), "a note wider than the strip", TextBox(wrapWidth: 270, minSize: CGSize(width: 270, height: 60))), style: st)
+        doc.annotations = [t]
+
+        c.setTool(.rectangle)
+        check(target(CGPoint(x: 200, y: 400)) !== c, "a drawing tool can't start a shape beside the screenshot")
+        c.setTool(.select)
+        let right = CGPoint(x: 190, y: 130), left = CGPoint(x: -40, y: 130)
+        check(target(right) === c && target(left) === c, "clicks on the part of a text box beside the screenshot reach it (both sides)")
+        click(c, right)
+        check(c.selectedID == t.id, "clicking that part selects the box")
+
+        let b0 = Renderer.bounds(doc.annotation(id: t.id)!)
+        let rh = handlePoint(t.id, .box(1, 0))
+        check(rh.x > 150 && target(rh) === c, "its right handle, beside the screenshot, can be clicked")
+        drag(c, rh, CGPoint(x: rh.x + 40, y: rh.y))
+        let b1 = Renderer.bounds(doc.annotation(id: t.id)!)
+        check(abs(b1.width - b0.width - 40) < 1.5 && abs(b1.minX - b0.minX) < 0.5, "dragging it makes the box wider (\(b0.width) → \(b1.width))")
+        let lh = handlePoint(t.id, .box(-1, 0))
+        check(lh.x < 0 && target(lh) === c, "its left handle can be clicked too")
+        drag(c, lh, CGPoint(x: lh.x + 30, y: lh.y))
+        let b2 = Renderer.bounds(doc.annotation(id: t.id)!)
+        check(abs(b2.minX - b1.minX - 30) < 1.5 && abs(b2.maxX - b1.maxX) < 1.5, "dragging it moves the left edge only")
+        c.setTool(.text)
+        click(c, right)
+        check(c.isEditingText && target(right) === c.textView, "while typing, clicks on the text beside the screenshot go to the text")
+        let eh = c.editingBounds.map { CGPoint(x: $0.maxX, y: $0.midY) } ?? .zero
+        check(target(eh) === c, "while typing, the handles beside the screenshot still resize")
+        let w0 = c.editingBounds?.width ?? 0
+        drag(c, eh, CGPoint(x: eh.x - 30, y: eh.y))
+        check(c.isEditingText && abs((c.editingBounds?.width ?? 0) - w0 + 30) < 1.5, "and the box changes width without closing")
+        let empty = CGPoint(x: 200, y: 450)
+        check(target(empty) === c, "while typing, a click on the empty grey area counts as a click outside the box")
+        click(c, empty)
+        check(!c.isEditingText, "and finishes editing")
+        c.setTool(.select)
+        click(c, CGPoint(x: 100, y: 130))
+        click(c, empty)
+        check(c.selectedIDs.isEmpty, "with the select tool, clicking the empty grey area clears the selection")
+
+        // Font size buttons.
+        let steps = ed.fontStepControl
+        // A real click on the left / right half: the mouse-up is queued first, so the control's tracking ends at once.
+        func press(_ i: Int) {
+            let at = steps.convert(CGPoint(x: steps.bounds.width * (i == 0 ? 0.25 : 0.75), y: steps.bounds.midY), to: nil)
+            func event(_ type: NSEvent.EventType) -> NSEvent {
+                NSEvent.mouseEvent(with: type, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                   windowNumber: ed.window?.windowNumber ?? 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+            }
+            NSApp.postEvent(event(.leftMouseUp), atStart: true)
+            steps.mouseDown(with: event(.leftMouseDown))
+        }
+        func size() -> CGFloat { doc.annotation(id: t.id)!.style.fontSize }
+        c.setTool(.rectangle)
+        check(!steps.isEnabled, "the size buttons are off when no text is involved")
+        c.setTool(.select)
+        click(c, CGPoint(x: 100, y: 130))
+        check(c.selectedID == t.id && steps.isEnabled, "selecting text turns the size buttons on")
+        press(1)
+        check(size() == 24, "the bigger button goes one size up (20 → \(size()))")
+        press(0); press(0)
+        check(size() == 18, "the smaller button goes one size down each click (24 → 20 → \(size()))")
+        for _ in 0..<20 where steps.isEnabled(forSegment: 0) { press(0) }
+        check(size() == Palette.fontSizes.first && !steps.isEnabled(forSegment: 0) && steps.isEnabled(forSegment: 1),
+              "at the smallest size only the bigger button is on")
+        for _ in 0..<20 where steps.isEnabled(forSegment: 1) { press(1) }
+        check(size() == Palette.fontSizes.last && !steps.isEnabled(forSegment: 1), "at the largest size the bigger button is off")
+        for i in 0..<2 {
+            check(steps.image(forSegment: i) != nil, "size button \(i) has an icon")
+            if let tiff = steps.image(forSegment: i)?.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff) {
+                try? rep.representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent("size-icon-\(i).png"))
+            }
+        }
+        ed.window?.close()
+        StyleStore.shared.update(for: .text) { $0.fontSize = 20 }
     }
 
     static func outlineTests(_ dir: URL) {
