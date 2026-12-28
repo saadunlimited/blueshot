@@ -16,8 +16,11 @@ Blueshot is an independent project and isn't affiliated with Greenshot.
 ## Install
 1. Download `Blueshot-<version>.zip` from the [Releases](../../releases) page, unzip it, and drag **Blueshot.app** into
    **Applications**. Runs on macOS 14 (Sonoma) or later, Apple Silicon and Intel.
-2. Open it. If macOS says it can't check the app for malware (builds that aren't notarized), go to
-   **System Settings → Privacy & Security**, scroll down, and click **Open Anyway**. You only do this once.
+2. Open it. macOS says **"Blueshot" Not Opened: Apple could not verify "Blueshot" is free of malware**. It says this about
+   any app that isn't notarized (a paid Apple Developer service), which Blueshot isn't yet. To open it:
+   - Click **Done** (not Move to Trash).
+   - Open **System Settings → Privacy & Security**, scroll down to the message about Blueshot, and click **Open Anyway**.
+   - Confirm with **Open Anyway** and your password. macOS asks again for each new version you download.
 3. On your first capture macOS asks for **Screen Recording** permission. Allow it, then choose "Quit & Reopen" if asked.
 4. **⌘⇧3 is taken by macOS** (its full-screen screenshot) on a new Mac, so either pick another Blueshot shortcut in
    Settings, or free ⌘⇧3 in System Settings → Keyboard → Keyboard Shortcuts → Screenshots. Settings shows a warning
@@ -82,15 +85,15 @@ macOS asks again after each rebuild. To avoid that, create a self-signed code-si
 
 ## Making a release
 
-    ./release.sh 1.3       # → dist/Blueshot-1.1.zip, one app for Apple Silicon + Intel
+    ./release.sh 1.4       # → dist/Blueshot-1.4.zip, one app for Apple Silicon + Intel
 
 Without signing, people who download it have to click **Open Anyway** once (see Install). To make it open normally on
 any Mac, sign and notarize it with an Apple Developer ID (Apple Developer Program, $99/year):
 
     xcrun notarytool store-credentials blueshot-notary --apple-id you@example.com --team-id TEAMID   # once
-    DEVELOPER_ID="Developer ID Application: Your Name (TEAMID)" NOTARY_PROFILE=blueshot-notary ./release.sh 1.3
+    DEVELOPER_ID="Developer ID Application: Your Name (TEAMID)" NOTARY_PROFILE=blueshot-notary ./release.sh 1.4
 
-Or let GitHub do it: pushing a tag (`git tag v1.3 && git push --tags`) runs `.github/workflows/release.yml`, which builds
+Or let GitHub do it: pushing a tag (`git tag v1.4 && git push --tags`) runs `.github/workflows/release.yml`, which builds
 the zip and publishes a GitHub Release. Add these repository secrets to have it signed and notarized there:
 `DEVELOPER_ID`, `DEVELOPER_ID_CERT_P12` (base64 of the exported .p12), `DEVELOPER_ID_CERT_PASSWORD`, `APPLE_ID`,
 `APPLE_TEAM_ID`, `APPLE_APP_PASSWORD` (an app-specific password from account.apple.com).
